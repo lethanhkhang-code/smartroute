@@ -184,13 +184,43 @@ def lookup(maps, text, bias=None):
     goong_ok = False
     if maps.api_key:
         try:
-            point = maps.geocode(text)
-            if point and -90 <= point["lat"] <= 90 and -180 <= point["lng"] <= 180:
-                return {"provider": "goong", "items": [point]}
-            goong_ok = point is None
+            data = maps._get_json("/v2/geocode", {"address": text})
+            results = data.get("results") or []
+            if results:
+                first = results[0]
+                loc = first.get("geometry", {}).get("location", {})
+                if "lat" in loc and "lng" in loc:
+                    point = {
+                        "place_id": first.get("place_id", ""),
+                        "label": first.get("formatted_address") or first.get("name") or text,
+                        "lat": float(loc["lat"]),
+                        "lng": float(loc["lng"]),
+                    }
+                    if -90 <= point["lat"] <= 90 and -180 <= point["lng"] <= 180:
+                        return {"provider": "goong", "items": [point]}
+            goong_ok = True
         except (OSError, RuntimeError, ValueError, KeyError, TypeError, AttributeError):
             pass
     items = maps.tomtom_search(text, bias)
+    if items:
+        return {"provider": "tomtom", "items": items}
+    if bias is not None:
+        blat, blng = bias
+        tt_items = maps.tomtom_places(text, blat, blng, radius_km=10.0, limit=5)
+        if tt_items:
+            return {
+                "provider": "tomtom",
+                "items": [
+                    {
+                        "place_id": it["place_id"],
+                        "label": it["name"],
+                        "address": it.get("address", ""),
+                        "lat": it["lat"],
+                        "lng": it["lng"],
+                    }
+                    for it in tt_items
+                ],
+            }
     if items is not None:
         return {"provider": "tomtom", "items": items}
     if goong_ok:
