@@ -57,6 +57,141 @@ def _with_hcmc(address: str) -> str:
         return address
     return f"{address}, Hồ Chí Minh"
 
+
+HCMC_LANDMARKS = [
+    (
+        ("pho di bo nguyen hue", "duong nguyen hue", "nguyen hue walking street"),
+        {
+            "place_id": "hcmc:nguyen_hue",
+            "name": "Phố đi bộ Nguyễn Huệ",
+            "address": "Nguyễn Huệ, Bến Nghé, Quận 1, Hồ Chí Minh",
+            "lat": 10.773995,
+            "lng": 106.703675,
+            "types": ["tourist_attraction", "point_of_interest"],
+        },
+    ),
+    (
+        ("dinh doc lap", "dinh thong nhat", "independence palace", "reunification palace"),
+        {
+            "place_id": "hcmc:dinh_doc_lap",
+            "name": "Dinh Độc Lập",
+            "address": "135 Nam Kỳ Khởi Nghĩa, Bến Thành, Quận 1, Hồ Chí Minh",
+            "lat": 10.777209,
+            "lng": 106.695627,
+            "types": ["tourist_attraction", "museum"],
+        },
+    ),
+    (
+        ("bao tang chung tich chien tranh", "war remnants museum"),
+        {
+            "place_id": "hcmc:war_remnants",
+            "name": "Bảo tàng Chứng tích Chiến tranh",
+            "address": "28 Võ Văn Tần, Phường 6, Quận 3, Hồ Chí Minh",
+            "lat": 10.779373,
+            "lng": 106.69219,
+            "types": ["museum", "tourist_attraction"],
+        },
+    ),
+    (
+        ("nha tho duc ba", "notre dame cathedral"),
+        {
+            "place_id": "hcmc:nha_tho_duc_ba",
+            "name": "Nhà thờ Đức Bà Sài Gòn",
+            "address": "01 Công xã Paris, Bến Nghé, Quận 1, Hồ Chí Minh",
+            "lat": 10.779784,
+            "lng": 106.699019,
+            "types": ["tourist_attraction", "church"],
+        },
+    ),
+    (
+        ("buu dien thanh pho", "buu dien trung tam", "buu dien sai gon", "saigon central post office"),
+        {
+            "place_id": "hcmc:buu_dien_tp",
+            "name": "Bưu điện Trung tâm Sài Gòn",
+            "address": "02 Công xã Paris, Bến Nghé, Quận 1, Hồ Chí Minh",
+            "lat": 10.779843,
+            "lng": 106.699862,
+            "types": ["tourist_attraction", "post_office"],
+        },
+    ),
+    (
+        ("cho ben thanh", "ben thanh market"),
+        {
+            "place_id": "hcmc:cho_ben_thanh",
+            "name": "Chợ Bến Thành",
+            "address": "Lê Lợi, Bến Thành, Quận 1, Hồ Chí Minh",
+            "lat": 10.772536,
+            "lng": 106.697982,
+            "types": ["tourist_attraction", "shopping_mall"],
+        },
+    ),
+    (
+        ("thao cam vien", "saigon zoo"),
+        {
+            "place_id": "hcmc:thao_cam_vien",
+            "name": "Thảo Cầm Viên Sài Gòn",
+            "address": "2 Nguyễn Bỉnh Khiêm, Bến Nghé, Quận 1, Hồ Chí Minh",
+            "lat": 10.78732,
+            "lng": 106.70505,
+            "types": ["zoo", "park", "tourist_attraction"],
+        },
+    ),
+    (
+        ("ho con rua", "turtle lake"),
+        {
+            "place_id": "hcmc:ho_con_rua",
+            "name": "Hồ Con Rùa",
+            "address": "Công trường Quốc tế, Quận 3, Hồ Chí Minh",
+            "lat": 10.7827,
+            "lng": 106.6959,
+            "types": ["tourist_attraction"],
+        },
+    ),
+    (
+        ("ben bach dang", "cong vien ben bach dang"),
+        {
+            "place_id": "hcmc:ben_bach_dang",
+            "name": "Công viên Bến Bạch Đằng",
+            "address": "Tôn Đức Thắng, Bến Nghé, Quận 1, Hồ Chí Minh",
+            "lat": 10.77355,
+            "lng": 106.70698,
+            "types": ["park", "tourist_attraction"],
+        },
+    ),
+    (
+        ("landmark 81",),
+        {
+            "place_id": "hcmc:landmark_81",
+            "name": "Landmark 81",
+            "address": "720A Điện Biên Phủ, Bình Thạnh, Hồ Chí Minh",
+            "lat": 10.79497,
+            "lng": 106.72185,
+            "types": ["tourist_attraction", "shopping_mall"],
+        },
+    ),
+    (
+        ("pho di bo bui vien", "bui vien"),
+        {
+            "place_id": "hcmc:bui_vien",
+            "name": "Phố đi bộ Bùi Viện",
+            "address": "Bùi Viện, Phạm Ngũ Lão, Quận 1, Hồ Chí Minh",
+            "lat": 10.76742,
+            "lng": 106.69374,
+            "types": ["tourist_attraction"],
+        },
+    ),
+]
+
+
+def resolve_hcmc_landmark(text: str) -> dict[str, Any] | None:
+    norm = " ".join(search_words(text))
+    if not norm:
+        return None
+    for keys, info in HCMC_LANDMARKS:
+        if any(k in norm for k in keys):
+            return dict(info)
+    return None
+
 TAG_TO_QUERY = {
     "food": "quán ăn",
     "cafe": "quán cà phê",
@@ -263,6 +398,14 @@ class MapsClient:
                 }
         except (MapRateLimit, OSError, RuntimeError, ValueError):
             pass
+        landmark = resolve_hcmc_landmark(address)
+        if landmark:
+            return {
+                "place_id": landmark["place_id"],
+                "label": f"{landmark['name']}, {landmark['address']}",
+                "lat": landmark["lat"],
+                "lng": landmark["lng"],
+            }
         fallback = self.tomtom_places(query, HCMC_CENTER[0], HCMC_CENTER[1], radius_km=40.0, limit=3)
         if not fallback and query != address:
             fallback = self.tomtom_places(address, HCMC_CENTER[0], HCMC_CENTER[1], radius_km=40.0, limit=3)
@@ -537,6 +680,11 @@ class MapsClient:
         cached = self.cache.get("place:" + place_id)
         if cached:
             return cached
+        if str(place_id).startswith("hcmc:"):
+            for _, info in HCMC_LANDMARKS:
+                if info["place_id"] == place_id:
+                    return dict(info, opening_hours=None, rating=None)
+            return None
         if str(place_id).startswith("tomtom:"):
             return None
         data = self._get_json("/v2/place/detail", {"place_id": place_id})
@@ -660,10 +808,10 @@ class MapsClient:
             cached = False
             try:
                 if target:
-                    match = self.geocode(target + ", Hồ Chí Minh")
+                    match = resolve_hcmc_landmark(target) or self.geocode(target + ", Hồ Chí Minh")
                     preds = []
                     if match and match.get("place_id"):
-                        preds.append(dict(place_id=match["place_id"], description=match["label"]))
+                        preds.append(dict(place_id=match["place_id"], description=match.get("label") or match.get("name", target)))
                 else:
                     preds = self.autocomplete(keyword, lat, lng, radius_km=radius_km, limit=per_tag)
             except (MapRateLimit, OSError, RuntimeError):

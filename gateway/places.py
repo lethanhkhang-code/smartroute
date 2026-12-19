@@ -132,8 +132,8 @@ def resolve_map_point(maps, data):
 def goong_info(maps, pid):
     if not isinstance(pid,str) or not 1 <= len(pid) <= 1024:
         raise ValueError("Mã địa điểm không hợp lệ.")
-    if pid.startswith("tomtom:"):
-        detail = maps.cache.get("place:" + pid) or {}
+    if pid.startswith("tomtom:") or pid.startswith("hcmc:"):
+        detail = maps.place_detail(pid) or maps.cache.get("place:" + pid) or {}
         if not detail:
             raise ValueError("Không có thông tin bổ sung.")
         return {
@@ -146,7 +146,7 @@ def goong_info(maps, pid):
             "rating": detail.get("rating"),
             "website": None,
             "hours": None,
-            "provider": "TomTom",
+            "provider": "SmartRoute" if pid.startswith("hcmc:") else "TomTom",
         }
     item = maps._get_json("/v2/place/detail", {"place_id":pid}).get("result") or {}
     if not item:
