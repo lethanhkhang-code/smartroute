@@ -9,44 +9,69 @@ import time
 import urllib.request
 import urllib.error
 from urllib.parse import quote
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from .schema import ALLOWED_TAGS, load_env
 
-SYSTEM_PARSE = f"""Ban la bo phan tich yeu cau lap lo trinh du lich va an uong.
+VN_TZ = timezone(timedelta(hours=7))
+
+
+def _extract_json(text: str) -> str:
+    cleaned = str(text or "").strip()
+    if cleaned.startswith("```"):
+        cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.I)
+        cleaned = re.sub(r"\s*```$", "", cleaned)
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start != -1 and end > start:
+        return cleaned[start : end + 1]
+    return cleaned
+
+
+SYSTEM_PARSE = f"""Ban la bo phan tich yeu cau lap lo trinh di chuyen, an uong va vui choi trong pham vi TP. Ho Chi Minh (gom TP. Thu Duc va tat ca quan/huyen TP.HCM).
 Hay tra ve DUNG MOT DOI TUONG JSON hop le (khong kem markdown) gom cac truong:
 - intent: "new" cho lich moi, "edit" khi thay doi lich cu hoac tra loi cau hoi, "repeat" khi chi yeu cau xem lai. Voi edit chi tra cac truong thay doi. Dung chuoi rong de xoa ten quan, mon hay khu vuc cu. Neu doi mon an, khong xoa cac hoat dong khac.
-- queries: object theo tag, gia tri la loai dia diem cu the bang tieng Viet, khong gom quan/huyen. VD entertainment: rap chieu phim, karaoke, bowling, bida; cafe: ca phe san vuon, rooftop, tra sua; food: buffet, lau, sushi, nuong; nature: cong vien, bo song; history: bao tang; checkin: pho di bo; culture: trien lam; shopping: cho dem. Viet co dau. Khong tu bia ten thuong hieu.
+- queries: object theo tag, gia tri la loai dia diem cu the bang tieng Viet, khong gom quan/huyen. VD entertainment: rap chieu phim, karaoke, bowling, bida; cafe: ca phe san vuon, rooftop, tra sua; food: quan an, com tam, pho, bun bo, buffet, lau, sushi, nuong; nature: cong vien, bo song; history: bao tang; checkin: pho di bo; culture: trien lam; shopping: trung tam thuong mai, cho dem. Viet co dau. Khong tu bia ten thuong hieu.
 - targets: object theo tag chua ten dia diem dich danh, vi du "phố đi bộ Nguyễn Huệ" => {{"checkin":"Phố đi bộ Nguyễn Huệ"}}. Giu day du ten rieng, khong rut gon thanh loai. Khong dien venue cho diem khong phai quan an neu co nhieu hoat dong.
-- areas: object theo tag, gia tri la ten quan/huyen rieng cua tung hoat dong neu duoc chi dinh, khong lay diem xuat phat lam dich. cinema_area chi dung khi xem phim.
-- replace_tags: mang cac tag can thay dia diem. keep_tags: mang cac tag muon giu co dinh. favorite_tags: cac so thich duoc nguoi dung yeu cau ghi nho trong phien. ask_time: true neu chi noi buoi (chieu nay, toi nay) thieu gio bat dau, false khi da ro.
-- Khi chua biet noi xuat phat, de start_label rong va hoi lai. Khong tu gan toa do. Khong tu chon hoat dong neu chi noi "di choi".
+- areas: object theo tag, gia tri la ten quan/huyen/TP Thu Duc cua tung hoat dong neu duoc chi dinh (VD: "Quận 1", "Thủ Đức", "Bình Thạnh", "Gò Vấp"), khong lay diem xuat phat lam dich. cinema_area chi dung khi xem phim.
+- replace_tags: mang cac tag can thay dia diem. keep_tags: mang cac tag muon giu co dinh. favorite_tags: cac so thich duoc nguoi dung yeu cau ghi nho trong phien. ask_time: true neu chi noi buoi (chieu nay, toi nay) thieu gio bat dau, false khi da ro (bao gom "bay gio", "hien tai", "17h", "5h chieu").
+- Khi chua biet noi xuat phat, de start_label rong va hoi lai. Khong tu gan toa do. Khong tu chon hoat dong neu chi noi "di choi" chung chung khong neu bat ky hoat dong nao. Neu nguoi dung noi "chua biet di dau" NHUNG co neu hoat dong (VD "di an toi roi cafe", "uong tra sua"), van trich xuat day du cac hoat dong do.
+- Mo rong ten viet tat truong dai hoc va dia danh TP.HCM vao start_label/targets:
+  UTE / HCMUTE / SPKT -> "Đại học Sư phạm Kỹ thuật TP.HCM, 1 Võ Văn Ngân, Thủ Đức"
+  BK / Bách Khoa -> "Đại học Bách Khoa TP.HCM, 268 Lý Thường Kiệt, Quận 10"
+  KHTN -> "Đại học Khoa học Tự nhiên TP.HCM, 227 Nguyễn Văn Cừ, Quận 5"
+  HUTECH -> "Đại học Công nghệ TP.HCM, 475A Điện Biên Phủ, Bình Thạnh"
+  UEH -> "Đại học Kinh tế TP.HCM, 59C Nguyễn Đình Chiểu, Quận 3"
+  SGU -> "Đại học Sài Gòn, 273 An Dương Vương, Quận 5"
+  TDTU / TĐT -> "Đại học Tôn Đức Thắng, 19 Nguyễn Hữu Thọ, Quận 7"
+  UIT -> "Đại học Công nghệ Thông tin, Thủ Đức"
+  Q1..Q12 -> "Quận 1".."Quận 12", TĐ -> "Thủ Đức", BT -> "Bình Thạnh", GV -> "Gò Vấp", PN -> "Phú Nhuận", TB -> "Tân Bình".
 - Tra sua, ca phe, sinh to va nuoc ep chi dung tag cafe va queries.cafe. Khong ghi do uong vao dish. Neu vua an vua uong thi dish chi ghi mon an.
-- dish: ten mon an cu the, co dau, sua loi chinh ta ("bánh tránh" -> "bánh tráng"), hoac chuoi rong. Khong dien "quan an" hay "ca phe" chung chung.
+- dish: ten mon an cu the, co dau, sua loi chinh ta ("bánh tránh" -> "bánh tráng"), hoac chuoi rong. Khong dien "quan an", "an toi", "an trua" hay "ca phe" chung chung vao dish.
 - venue: ten rieng quan dich, khong kem mon va dia chi, hoac chuoi rong. area: duong/khu vuc cua quan dich, hoac chuoi rong. Khong lay dia chi dich lam diem xuat phat.
 - Vi du "ăn bánh tránh trộn quán tôm tít chỗ đình phong phú" => dish="bánh tráng trộn", venue="Tôm Tít", area="Đình Phong Phú", required_interests=["food"]. Khi tim quan gan diem xuat phat hay quan khac, xoa venue va area, cap nhat dish theo tin moi. Khi doi chu de xoa ca ba. Khi chi sua gio/ngan sach, giu yeu cau cu.
 - Neu chi tim mot quan/mon, min_stops=max_stops=1. "ngon" khong tu suy ra min_rating. Chi dat min_rating khi nguoi dung ghi ro so sao.
-- cinema_area: khu vuc rap phim theo dinh dang "Quận N". Neu dang sua lich cu, giu truong nay khi nguoi dung khong doi quan cua rap. Tra "" khi bo rap, bo gioi han quan hoac lap lich moi.
-- visit_order: thu tu cac tag bat buoc neu nguoi dung quy dinh thu tu. Khi chi sua ngan sach, gio hoac doi quan an, giu thu tu cu. Khi bo yeu cau ve thu tu hoac lap lich moi, tra [].
+- cinema_area: khu vuc rap phim trong TP.HCM (VD "Quận 1", "Thủ Đức", "Bình Thạnh", "Gò Vấp"). Neu dang sua lich cu, giu truong nay khi nguoi dung khong doi quan cua rap. Tra "" khi bo rap, bo gioi han quan hoac lap lich moi.
+- visit_order: thu tu cac tag bat buoc neu nguoi dung quy dinh thu tu (VD "di an roi xem phim" => ["food","entertainment"], "uong ca phe roi an toi" => ["cafe","food"]). Khi chi sua ngan sach, gio hoac doi quan an, giu thu tu cu. Khi bo yeu cau ve thu tu hoac lap lich moi khong neu thu tu, tra [].
 - radius_explicit: true neu nguoi dung gioi han ban kinh bang so km, mac dinh false.
-- start_label: ten dia diem xuat phat (de rong neu chua biet)
-- departure_at: ISO-8601 co mui gio +07:00 (vi du "2026-12-18T09:00:00+07:00")
-- time_minutes: tong so phut di (so nguyen 15..1440, mac dinh 180)
-- budget: ngan sach VND (so nguyen >= 0, vi du "toi da 250k" -> 250000, mac dinh 300000)
-- budget_scope: "WHOLE_GROUP" hoac "PER_PERSON" (mac dinh "WHOLE_GROUP")
-- budget_mode: "FLEXIBLE" hoac "STRICT" (mac dinh "FLEXIBLE")
-- party_size: so nguoi (so nguyen >= 1, mac dinh 1)
-- min_stops: so diem dung toi thieu (mac dinh 1)
-- max_stops: so diem dung toi da 1..4 (vi du "toi da 4 diem" -> 4, KHONG nham voi budget)
-- min_rating: so thuc 0..5 hoac null
-- max_distance_km: ban kinh km (so thuc > 0, mac dinh 15.0)
-- policy: "BALANCED" | "COST" | "RATING" (mac dinh "BALANCED")
-- required_interests: mang cac tag bat buoc trong {ALLOWED_TAGS}
-- preferred_interests: mang cac tag uu tien trong {ALLOWED_TAGS} (khong trung required_interests)
+- start_label: ten dia diem xuat phat trong TP.HCM (de rong neu chua biet).
+- departure_at: ISO-8601 co mui gio +07:00 (vi du "2026-12-20T17:00:00+07:00"). Chu y doi "5h chieu" -> 17:00, "7h toi" -> 19:00.
+- time_minutes: tong so phut di (so nguyen 15..1440, tinh dung khoang thoi gian tu gio bat dau den gio ket thuc, VD 17h den 21h => 240, mac dinh 180).
+- budget: ngan sach VND (so nguyen >= 0, vi du "toi da 250k" / "tam 300k" / "chi con 70k" -> 250000 / 300000 / 70000, mac dinh 300000).
+- budget_scope: "WHOLE_GROUP" ("ca nhom 3 nguoi 300k", "tong 450k") hoac "PER_PERSON" ("moi nguoi 100k", "100k/nguoi") (mac dinh "WHOLE_GROUP").
+- budget_mode: "FLEXIBLE" hoac "STRICT" (mac dinh "FLEXIBLE").
+- party_size: so nguoi (so nguyen >= 1, VD "ru 2 dua ban" = 3 nguoi, "1 minh" = 1, mac dinh 1).
+- min_stops: so diem dung toi thieu (mac dinh 1).
+- max_stops: so diem dung toi da 1..4 (vi du "toi da 4 diem" -> 4, KHONG nham voi budget).
+- min_rating: so thuc 0..5 hoac null.
+- max_distance_km: ban kinh km trong TP.HCM (so thuc 1..30, mac dinh 15.0).
+- policy: "BALANCED" | "COST" | "RATING" (mac dinh "BALANCED").
+- required_interests: mang cac tag bat buoc trong {ALLOWED_TAGS}.
+- preferred_interests: mang cac tag uu tien trong {ALLOWED_TAGS} (khong trung required_interests).
 - Khi nguoi dung yeu cau A va B, dat ca hai vao required_interests. Chi dung preferred_interests khi noi ro la khong bat buoc.
-- meal_windows: mang rong [] hoac danh sach {{"meal":"LUNCH","tag":"food","start":660,"end":840}}
-- max_wait_minutes: so phut cho toi da (mac dinh 15)
+- meal_windows: mang rong [] trong da so truong hop. CHI them khung bua an (VD {{"meal":"LUNCH","tag":"food","start":660,"end":840}}) khi nguoi dung yeu cau ro an dung khung gio bua (VD di tu sang som 8h va muon an trua 11h-13h). Neu gio xuat phat da gan gio an (VD 17h-19h an toi hoac 11h-12h an trua), DE RONG [] de tranh phai cho doi.
+- max_wait_minutes: so phut cho toi da (mac dinh 15).
 Neu co ngu canh yeu cau truoc do, chi cap nhat nhung truong nguoi dung yeu cau sua doi va giu nguyen cac truong con lai.
 """
 
@@ -96,15 +121,19 @@ class LlmClient:
         text = "".join(part["text"] for part in data["content"] if part["type"] == "text").strip()
         if not text or data.get("stop_reason") in ("max_tokens", "refusal"):
             raise ValueError("Haiku chưa trả đủ dữ liệu.")
-        if json_mode and not isinstance(json.loads(text), dict):
-            raise ValueError("Haiku trả sai định dạng.")
+        if json_mode:
+            text = _extract_json(text)
+            if not isinstance(json.loads(text), dict):
+                raise ValueError("Haiku trả sai định dạng.")
         return text
 
     def _generate(self, system_prompt, user_prompt, json_mode):
         try:
             result = self._call_gemini(system_prompt, user_prompt, json_mode)
-            if json_mode and not isinstance(json.loads(result), dict):
-                raise ValueError("Gemini trả sai cấu trúc JSON.")
+            if json_mode:
+                result = _extract_json(result)
+                if not isinstance(json.loads(result), dict):
+                    raise ValueError("Gemini trả sai cấu trúc JSON.")
             return result
         except ValueError:
             if not self.haiku_key or not json_mode:
@@ -191,17 +220,19 @@ class LlmClient:
 
     def parse_request(self, text: str, previous_request: dict[str, Any] | None = None) -> dict[str, Any]:
         """Boc tach cau lenh tieng Viet sang schema chuan (ho tro sua yeu cau qua chat)."""
-        today = datetime.now().strftime("%Y-%m-%d")
+        now_vn = datetime.now(VN_TZ)
+        today = now_vn.strftime("%Y-%m-%d")
+        now_hhmm = now_vn.strftime("%H:%M")
         ctx = ""
         if previous_request:
             context = {k:v for k,v in previous_request.items() if k not in ("start_place_id","start_lat","start_lng","replace_tags","intent")}
             ctx = f"Yeu cau truoc do: {json.dumps(context, ensure_ascii=False)}\n"
         raw = self._generate(
             SYSTEM_PARSE,
-            f"Ngay hom nay la {today}.\n{ctx}Yeu cau moi cua nguoi dung: {text}",
+            f"Ngay gio hien tai tai TP.HCM (UTC+7): {today} {now_hhmm}.\n{ctx}Yeu cau moi cua nguoi dung: {text}",
             json_mode=True,
         )
-        parsed = json.loads(raw)
+        parsed = json.loads(_extract_json(raw))
         if not isinstance(parsed, dict):
             raise ValueError("Gemini trả về sai định dạng yêu cầu.")
 
@@ -262,6 +293,17 @@ class LlmClient:
             count = len(req_tags) + len(pref_tags)
             if count:
                 parsed["max_stops"] = max(count, int(parsed.get("min_stops") or 1))
+        dep_raw = str(parsed.get("departure_at") or f"{today}T09:00:00+07:00").strip()
+        try:
+            dep_dt = datetime.fromisoformat(dep_raw.replace("Z", "+00:00"))
+            if dep_dt.tzinfo is None:
+                dep_dt = dep_dt.replace(tzinfo=VN_TZ)
+            dep_iso = dep_dt.astimezone(VN_TZ).isoformat()
+        except ValueError:
+            dep_iso = f"{today}T09:00:00+07:00"
+        time_min = max(15, min(1440, int(parsed.get("time_minutes") or 180)))
+        max_dist = float(parsed.get("max_distance_km") or 15.0) if parsed.get("radius_explicit") is True else 15.0
+        max_dist = max(1.0, min(30.0, max_dist))
         return {
             "intent": intent,
             "queries": mapping("queries"),
@@ -278,16 +320,16 @@ class LlmClient:
             "area": str(parsed.get("area") or "").strip(),
             "radius_explicit": parsed.get("radius_explicit") is True,
             "start_label": str(parsed.get("start_label") or "").strip(),
-            "departure_at": parsed.get("departure_at") or f"{today}T09:00:00+07:00",
-            "time_minutes": int(parsed.get("time_minutes") or 180),
-            "budget": int(parsed.get("budget") if parsed.get("budget") is not None else 250000),
+            "departure_at": dep_iso,
+            "time_minutes": time_min,
+            "budget": max(0, int(parsed.get("budget") if parsed.get("budget") is not None else 250000)),
             "budget_scope": str(parsed.get("budget_scope") or "WHOLE_GROUP").upper(),
             "budget_mode": str(parsed.get("budget_mode") or "FLEXIBLE").upper(),
             "party_size": max(1, int(parsed.get("party_size") or 1)),
             "min_stops": max(1, int(parsed.get("min_stops") or 1)),
             "max_stops": min(4, max(1, int(parsed.get("max_stops") or 4))),
             "min_rating": parsed.get("min_rating"),
-            "max_distance_km": float(parsed.get("max_distance_km") or 15.0) if parsed.get("radius_explicit") is True else 15.0,
+            "max_distance_km": max_dist,
             "policy": policy,
             "required_interests": req_tags,
             "preferred_interests": pref_tags,

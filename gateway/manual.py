@@ -6,11 +6,14 @@ import os
 import queue
 import subprocess
 import threading
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .core import find_core_exe, build_save_payload, route_id
+from .maps import HCMC_CENTER, _with_hcmc, in_hcmc
 from .schema import ROOT_N1
+
+VN_TZ = timezone(timedelta(hours=7))
 
 lock = threading.RLock()
 worker = None
@@ -77,7 +80,7 @@ def exchange(command):
             stream = queue.Queue()
             threading.Thread(target=receive, args=(worker.stdout, stream), daemon=True).start()
             if command["op"] != "catalog.load":
-                exchange(dict(op="catalog.load", date=datetime.now().date().isoformat()))
+                exchange(dict(op="catalog.load", date=datetime.now(VN_TZ).date().isoformat()))
                 exchange(dict(op="catalog.demo",places=json.loads((ROOT_N1/"tests/manual/catalog.json").read_bytes())))
         if worker.poll() is not None:
             raise BrokenPipeError()
@@ -184,43 +187,28 @@ def lookup(maps, text, bias=None):
     goong_ok = False
     if maps.api_key:
         try:
-            data = maps._get_json("/v2/geocode", {"address": text})
-            results = data.get("results") or []
-            if results:
-                first = results[0]
-                loc = first.get("geometry", {}).get("location", {})
-                if "lat" in loc and "lng" in loc:
-                    point = {
-                        "place_id": first.get("place_id", ""),
-                        "label": first.get("formatted_address") or first.get("name") or text,
-                        "lat": float(loc["lat"]),
-                        "lng": float(loc["lng"]),
-                    }
-                    if -90 <= point["lat"] <= 90 and -180 <= point["lng"] <= 180:
-                        return {"provider": "goong", "items": [point]}
+            data = maps._get_json("/v2/geocode", {"address": _with_hcmc(text)})
+            for item in data.get("results") or []:
+                loc = item.get("geometry", {}).get("location", {})
+                if "lat" not in loc or "lng" not in loc:
+                    continue
+                lat, lng = float(loc["lat"]), float(loc["lng"])
+                if not in_hcmc(lat, lng):
+                    continue
+                point = {
+                    "place_id": item.get("place_id", ""),
+                    "label": item.get("formatted_address") or item.get("name") or text,
+                    "lat": lat,
+                    "lng": lng,
+                }
+                return {"provider": "goong", "items": [point]}
             goong_ok = True
         except (OSError, RuntimeError, ValueError, KeyError, TypeError, AttributeError):
             pass
-    items = maps.tomtom_search(text, bias)
+    eff_bias = bias if (bias and in_hcmc(bias[0], bias[1])) else HCMC_CENTER
+    items = maps.tomtom_search(text, eff_bias)
     if items:
         return {"provider": "tomtom", "items": items}
-    if bias is not None:
-        blat, blng = bias
-        tt_items = maps.tomtom_places(text, blat, blng, radius_km=10.0, limit=5)
-        if tt_items:
-            return {
-                "provider": "tomtom",
-                "items": [
-                    {
-                        "place_id": it["place_id"],
-                        "label": it["name"],
-                        "address": it.get("address", ""),
-                        "lat": it["lat"],
-                        "lng": it["lng"],
-                    }
-                    for it in tt_items
-                ],
-            }
     if items is not None:
         return {"provider": "tomtom", "items": items}
     if goong_ok:

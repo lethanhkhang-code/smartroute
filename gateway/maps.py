@@ -36,6 +36,27 @@ SPEED = {"bike": 25, "walk": 5, "car": 30}
 
 GOONG_BASE = "https://rsapi.goong.io"
 
+# Pham vi TP. Ho Chi Minh (bao gom TP. Thu Duc va cac huyen ngoai thanh).
+HCMC_CENTER = (10.7769, 106.7009)
+HCMC_BOUNDS = (10.35, 106.35, 11.16, 107.03)  # south, west, north, east
+_GENERIC_POI_NAMES = {"quan an", "nha hang", "com", "quan com", "ca phe", "quan ca phe", "cafe", "tra sua"}
+
+
+def in_hcmc(lat: float, lng: float) -> bool:
+    s, w, n, e = HCMC_BOUNDS
+    return s <= float(lat) <= n and w <= float(lng) <= e
+
+
+def _strip_domains(text: str) -> str:
+    return re.sub(r"\.(?:com|vn|net|org|io|edu|gov)\b", "", str(text or ""), flags=re.I)
+
+
+def _with_hcmc(address: str) -> str:
+    words = " ".join(search_words(address))
+    if any(k in words for k in ("ho chi minh", "hcm", "tphcm", "sai gon", "saigon")):
+        return address
+    return f"{address}, Hồ Chí Minh"
+
 TAG_TO_QUERY = {
     "food": "quán ăn",
     "cafe": "quán cà phê",
@@ -221,23 +242,30 @@ class MapsClient:
         return result
 
     def geocode(self, address: str) -> dict[str, Any] | None:
-        """Forward Geocode (GET /v2/geocode) -> {place_id, label, lat, lng}, co du phong TomTom."""
+        """Forward Geocode trong pham vi TP.HCM (Goong + du phong TomTom)."""
+        query = _with_hcmc(str(address or "").strip())
+        if not query:
+            return None
         try:
-            data = self._get_json("/v2/geocode", {"address": address})
-            results = data.get("results") or []
-            if results:
-                first = results[0]
-                loc = first.get("geometry", {}).get("location", {})
-                if "lat" in loc and "lng" in loc:
-                    return {
-                        "place_id": first.get("place_id", ""),
-                        "label": first.get("formatted_address") or first.get("name") or address,
-                        "lat": float(loc["lat"]),
-                        "lng": float(loc["lng"]),
-                    }
+            data = self._get_json("/v2/geocode", {"address": query})
+            for item in data.get("results") or []:
+                loc = item.get("geometry", {}).get("location", {})
+                if "lat" not in loc or "lng" not in loc:
+                    continue
+                lat, lng = float(loc["lat"]), float(loc["lng"])
+                if not in_hcmc(lat, lng):
+                    continue
+                return {
+                    "place_id": item.get("place_id", ""),
+                    "label": item.get("formatted_address") or item.get("name") or address,
+                    "lat": lat,
+                    "lng": lng,
+                }
         except (MapRateLimit, OSError, RuntimeError, ValueError):
             pass
-        fallback = self.tomtom_places(address, limit=1)
+        fallback = self.tomtom_places(query, HCMC_CENTER[0], HCMC_CENTER[1], radius_km=40.0, limit=3)
+        if not fallback and query != address:
+            fallback = self.tomtom_places(address, HCMC_CENTER[0], HCMC_CENTER[1], radius_km=40.0, limit=3)
         if fallback:
             first = fallback[0]
             return {
@@ -276,23 +304,30 @@ class MapsClient:
         radius_km: float = 15.0,
         limit: int = 8,
     ) -> list[dict[str, Any]]:
-        """Tim dia diem qua TomTom Search API (du phong cho Goong o H2)."""
+        """Tim dia diem trong TP.HCM qua TomTom Search API (du phong cho Goong o H2)."""
         key = os.getenv("TOMTOM_API_KEY", "").strip()
         text = str(text or "").strip()
         if not key or not text:
             return []
+        s, w, n, e = HCMC_BOUNDS
         params: dict[str, Any] = {
             "countrySet": "VN",
-            "limit": max(1, min(20, int(limit))),
+            "limit": max(1, min(20, int(limit) + 4)),
             "language": "vi-VN",
             "openingHours": "nextSevenDays",
+            "topLeft": f"{n},{w}",
+            "btmRight": f"{s},{e}",
         }
-        if lat is not None and lng is not None:
+        if lat is not None and lng is not None and in_hcmc(lat, lng):
             params["lat"] = f"{float(lat):.5f}"
             params["lon"] = f"{float(lng):.5f}"
-            params["radius"] = max(1000, int(round(radius_km * 1000)))
+            params["radius"] = max(1000, min(40000, int(round(radius_km * 1000))))
+        else:
+            params["lat"] = f"{HCMC_CENTER[0]:.5f}"
+            params["lon"] = f"{HCMC_CENTER[1]:.5f}"
+            params["radius"] = 40000
         encoded = urllib.parse.quote(text, safe="")
-        cache_key = "tomtom-places:" + sha256((encoded + json.dumps(params, sort_keys=True)).encode()).hexdigest()
+        cache_key = "tomtom-places-hcmc:" + sha256((encoded + json.dumps(params, sort_keys=True)).encode()).hexdigest()
         rows = self.cache.get(cache_key)
         if rows is None:
             url = f"https://api.tomtom.com/search/2/search/{encoded}.json?{urllib.parse.urlencode(dict(params, key=key))}"
@@ -304,12 +339,14 @@ class MapsClient:
             if isinstance(rows, list) and rows:
                 self.cache.put(cache_key, rows, 21600)
         items: list[dict[str, Any]] = []
+        generic_items: list[dict[str, Any]] = []
+        q_norm = unicodedata.normalize("NFC", text.casefold())
         for row in rows if isinstance(rows, list) else []:
             pos = row.get("position") or {}
             rlat, rlng = pos.get("lat"), pos.get("lon")
             if type(rlat) not in (int, float) or type(rlng) not in (int, float):
                 continue
-            if not (-90 <= rlat <= 90 and -180 <= rlng <= 180):
+            if not in_hcmc(rlat, rlng):
                 continue
             poi = row.get("poi") or {}
             addr_obj = row.get("address") or {}
@@ -319,6 +356,9 @@ class MapsClient:
                 address = f"{address}, {sub}" if address else sub
             name = poi.get("name") or address
             if not name:
+                continue
+            # Tranh khop nham ten mien .com/.vn khi tim "cơm"
+            if "cơm" in q_norm and ".com" in name.lower() and "cơm" not in unicodedata.normalize("NFC", name.casefold()):
                 continue
             raw_id = str(row.get("id") or sha256(f"{name}:{rlat}:{rlng}".encode()).hexdigest()[:16])
             pid = "tomtom:" + raw_id
@@ -335,8 +375,11 @@ class MapsClient:
                 "provider": "tomtom",
             }
             self.cache.put("place:" + pid, detail, 1209600)
-            items.append(detail)
-        return items
+            if " ".join(search_words(name)) in _GENERIC_POI_NAMES:
+                generic_items.append(detail)
+            else:
+                items.append(detail)
+        return (items + generic_items)[:max(1, int(limit))]
 
     def tomtom_reverse_geocode(self, lat: float, lng: float) -> dict[str, Any] | None:
         """Tra dia chi tu toa do qua TomTom (du phong cho Goong reverse geocode)."""
@@ -367,19 +410,33 @@ class MapsClient:
             return None
 
     def tomtom_search(self, text, bias=None):
-        """Tim ten va dia chi o Viet Nam de nguoi dung chon toa do."""
+        """Tim ten va dia chi trong TP.HCM de nguoi dung chon toa do."""
         key = os.getenv("TOMTOM_API_KEY", "").strip()
         if not key:
             return None
-        query_words = search_words(text)
+        query_words = search_words(_strip_domains(text))
         if not query_words:
             return []
-        params = {"countrySet": "VN", "limit": 10, "openingHours": "nextSevenDays"}
-        if bias:
+        s, w, n, e = HCMC_BOUNDS
+        params = {
+            "countrySet": "VN",
+            "limit": 12,
+            "language": "vi-VN",
+            "openingHours": "nextSevenDays",
+            "topLeft": f"{n},{w}",
+            "btmRight": f"{s},{e}",
+        }
+        if bias and in_hcmc(bias[0], bias[1]):
             lat, lng = bias
-            params["geobias"] = f"point:{lat:.5f},{lng:.5f}"
+            params["lat"] = f"{lat:.5f}"
+            params["lon"] = f"{lng:.5f}"
+            params["radius"] = 25000
+        else:
+            params["lat"] = f"{HCMC_CENTER[0]:.5f}"
+            params["lon"] = f"{HCMC_CENTER[1]:.5f}"
+            params["radius"] = 40000
         encoded_text = urllib.parse.quote(text, safe="")
-        cache_key = "tomtom-search-matched:" + sha256((encoded_text + str(params)).encode()).hexdigest()
+        cache_key = "tomtom-search-hcmc:" + sha256((encoded_text + str(params)).encode()).hexdigest()
         cached = self.cache.get(cache_key)
         if cached is not None:
             return cached
@@ -391,18 +448,21 @@ class MapsClient:
             if not isinstance(rows, list):
                 return None
             items = []
+            q_norm = unicodedata.normalize("NFC", str(text).casefold())
             for row in rows:
                 position = row.get("position") or {}
                 lat, lng = position.get("lat"), position.get("lon")
                 if type(lat) not in (int, float) or type(lng) not in (int, float):
                     continue
-                if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+                if not in_hcmc(lat, lng):
                     continue
                 address = (row.get("address") or {}).get("freeformAddress") or ""
                 name = (row.get("poi") or {}).get("name") or address
                 if not name:
                     continue
-                name_words = search_words(name)
+                if "cơm" in q_norm and ".com" in name.lower() and "cơm" not in unicodedata.normalize("NFC", name.casefold()):
+                    continue
+                name_words = search_words(_strip_domains(name))
                 if query_words[:3] == ["pho", "di", "bo"]:
                     # Loai ten quan an trung cum tu va chi chap nhan dung ten duong.
                     is_promenade = name_words[:len(query_words)] == query_words
@@ -413,7 +473,7 @@ class MapsClient:
                     )
                     if not (is_promenade or is_named_street):
                         continue
-                elif not set(query_words).issubset(name_words + search_words(address)):
+                elif not set(query_words).issubset(name_words + search_words(_strip_domains(address))):
                     continue
                 items.append({"place_id": row.get("id", ""), "label": name,
                               "address": address, "lat": lat, "lng": lng})
@@ -504,7 +564,9 @@ class MapsClient:
         text = text.strip()
         if not 3 <= len(text) <= 120 or not (-90 <= lat <= 90 and -180 <= lng <= 180):
             return []
-        hits = self.cache.suggest(text)
+        if not in_hcmc(lat, lng):
+            lat, lng = HCMC_CENTER
+        hits = [h for h in self.cache.suggest(text) if in_hcmc(h.get("lat", 0), h.get("lng", 0))]
         if hits:
             return hits
         if self.api_key:
@@ -517,9 +579,9 @@ class MapsClient:
                         return None
                 ids = list(dict.fromkeys(p["place_id"] for p in predictions if p.get("place_id")))[:3]
                 with ThreadPoolExecutor(max_workers=3) as pool:
-                    items = [item for item in pool.map(fetch, ids) if item]
+                    items = [item for item in pool.map(fetch, ids) if item and in_hcmc(item["lat"], item["lng"])]
                 if items:
-                    return self.cache.suggest(text) or items
+                    return [h for h in self.cache.suggest(text) if in_hcmc(h.get("lat", 0), h.get("lng", 0))] or items
             except (MapRateLimit, OSError, RuntimeError, ValueError):
                 pass
         return self.tomtom_places(text, lat, lng, radius_km=15.0, limit=5)
@@ -605,13 +667,17 @@ class MapsClient:
                 else:
                     preds = self.autocomplete(keyword, lat, lng, radius_km=radius_km, limit=per_tag)
             except (MapRateLimit, OSError, RuntimeError):
-                # Du phong TomTom Search truoc, sau do moi dung Trie cache cuc bo.
-                tomtom_query = target if target else ((venue or dish) if specific else keyword)
-                tt_radius = min(radius_km, 4.0) if destination and not target else radius_km
+                # Du phong TomTom Search: dung tu khoa sach + toa do tam (khong ghep ten quan vi TomTom da loc theo lat/lon/radius).
+                if target:
+                    tomtom_query = target
+                elif cinema:
+                    tomtom_query = "rạp chiếu phim"
+                elif specific:
+                    tomtom_query = " ".join(filter(None, [dish, venue]))
+                else:
+                    tomtom_query = queries.get(tag) or TAG_TO_QUERY.get(tag, tag)
+                tt_radius = min(radius_km, 8.0) if (destination or cinema_area) and not target else radius_km
                 tt_items = self.tomtom_places(tomtom_query, lat, lng, radius_km=tt_radius, limit=max(6, per_tag))
-                if not tt_items and destination and not target:
-                    base_kw = (venue or dish) if specific else (queries.get(tag) or TAG_TO_QUERY.get(tag, tag))
-                    tt_items = self.tomtom_places(base_kw, lat, lng, radius_km=min(radius_km, 3.5), limit=max(6, per_tag))
                 if tt_items:
                     preds = [
                         dict(place_id=p["place_id"], description=p["name"], types=p.get("types") or [])
@@ -683,11 +749,13 @@ class MapsClient:
                 if kind == "museum" and "bao tang" in " ".join(search_words(keyword)):
                     if "museum" not in detail.get("types",[]) and "bao tang" not in " ".join(name):
                         continue
+                if not in_hcmc(detail["lat"], detail["lng"]):
+                    continue
                 if destination:
                     district = " ".join(search_words(destination))
                     is_tomtom_near = (
                         detail.get("provider") == "tomtom"
-                        and distance_m(lat, lng, detail["lat"], detail["lng"]) <= 3500
+                        and distance_m(lat, lng, detail["lat"], detail["lng"]) <= 4500
                     )
                     if re.fullmatch(r"quan [0-9]+", district):
                         if not matches_district(detail["address"], destination) and not is_tomtom_near:
@@ -695,8 +763,14 @@ class MapsClient:
                     elif not matches_area(detail["address"],destination) and not is_tomtom_near:
                         continue
                 if cinema:
-                    if cinema_area and not matches_district(detail["address"], cinema_area):
-                        continue
+                    if cinema_area:
+                        cinema_ok = (
+                            matches_district(detail["address"], cinema_area)
+                            or matches_area(detail["address"], cinema_area)
+                            or (detail.get("provider") == "tomtom" and distance_m(lat, lng, detail["lat"], detail["lng"]) <= 8000)
+                        )
+                        if not cinema_ok:
+                            continue
                     if "movie_theater" not in detail.get("types",[]) and not set(search_words(detail["name"])) & {"rap", "cinema", "cinemas", "cgv", "galaxy", "cineplex", "cinestar"}:
                         continue
                 if specific:

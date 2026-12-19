@@ -39,7 +39,7 @@ if __package__ in (None, ""):
 from gateway.core import build_save_payload, find_core_exe, run_plan, run_save
 from gateway.llm import GeminiUnavailable, LlmClient
 from gateway import manual, traffic, activities
-from gateway.maps import TAG_TO_QUERY, SPEED, MapsClient, MapRateLimit, search_words
+from gateway.maps import TAG_TO_QUERY, SPEED, MapsClient, MapRateLimit, in_hcmc, search_words
 from gateway.places import PlaceBrowser, google_search, goong_info, google_info, resolve_map_point
 from gateway.schema import ROOT_N1, load_env, normalize_request, select_candidates
 
@@ -84,8 +84,118 @@ CATEGORY_ALIASES = {
     "history": ["bảo tàng", "museum"],
     "nature": ["công viên", "park"],
     "shopping": ["trung tâm thương mại", "shopping mall"],
-    
 }
+
+HCMC_DISTRICTS = {
+    "thu duc": "Thủ Đức",
+    "tp thu duc": "Thủ Đức",
+    "thanh pho thu duc": "Thủ Đức",
+    "binh thanh": "Bình Thạnh",
+    "go vap": "Gò Vấp",
+    "phu nhuan": "Phú Nhuận",
+    "tan binh": "Tân Bình",
+    "tan phu": "Tân Phú",
+    "binh tan": "Bình Tân",
+    "binh chanh": "Bình Chánh",
+    "nha be": "Nhà Bè",
+    "hoc mon": "Hóc Môn",
+    "cu chi": "Củ Chi",
+    "can gio": "Cần Giờ",
+}
+
+HCMC_CAMPUS_ANCHORS = [
+    (
+        ("ute", "hcmute", "spkt", "su pham ky thuat"),
+        {
+            "label": "Đại học Sư phạm Kỹ thuật TP.HCM, 1 Võ Văn Ngân, Thủ Đức, Hồ Chí Minh",
+            "lat": 10.85063,
+            "lng": 106.77191,
+        },
+    ),
+    (
+        ("bach khoa", "hcmut", "dh bk", "dh bach khoa"),
+        {
+            "label": "Đại học Bách Khoa TP.HCM, 268 Lý Thường Kiệt, Quận 10, Hồ Chí Minh",
+            "lat": 10.77211,
+            "lng": 106.65790,
+        },
+    ),
+    (
+        ("khtn", "hcmus", "khoa hoc tu nhien"),
+        {
+            "label": "Đại học Khoa học Tự nhiên TP.HCM, 227 Nguyễn Văn Cừ, Quận 5, Hồ Chí Minh",
+            "lat": 10.76291,
+            "lng": 106.68217,
+        },
+    ),
+    (
+        ("hutech",),
+        {
+            "label": "Đại học Công nghệ TP.HCM (HUTECH), 475A Điện Biên Phủ, Bình Thạnh, Hồ Chí Minh",
+            "lat": 10.80162,
+            "lng": 106.71449,
+        },
+    ),
+    (
+        ("ueh", "kinh te tp hcm", "kinh te tphcm"),
+        {
+            "label": "Đại học Kinh tế TP.HCM (UEH), 59C Nguyễn Đình Chiểu, Quận 3, Hồ Chí Minh",
+            "lat": 10.78260,
+            "lng": 106.69462,
+        },
+    ),
+    (
+        ("tdtu", "ton duc thang"),
+        {
+            "label": "Đại học Tôn Đức Thắng, 19 Nguyễn Hữu Thọ, Quận 7, Hồ Chí Minh",
+            "lat": 10.73267,
+            "lng": 106.69977,
+        },
+    ),
+    (
+        ("uit", "cong nghe thong tin thu duc"),
+        {
+            "label": "Đại học Công nghệ Thông tin (UIT), Khu phố 6, Linh Trung, Thủ Đức, Hồ Chí Minh",
+            "lat": 10.87001,
+            "lng": 106.80306,
+        },
+    ),
+    (
+        ("sgu", "dai hoc sai gon"),
+        {
+            "label": "Đại học Sài Gòn, 273 An Dương Vương, Quận 5, Hồ Chí Minh",
+            "lat": 10.75992,
+            "lng": 106.68226,
+        },
+    ),
+    (
+        ("nvh sinh vien", "nha van hoa sinh vien"),
+        {
+            "label": "Nhà Văn hóa Sinh viên TP.HCM, Khu đô thị ĐHQG, Thủ Đức, Hồ Chí Minh",
+            "lat": 10.87513,
+            "lng": 106.80072,
+        },
+    ),
+]
+
+
+def resolve_hcmc_anchor(label: str) -> dict[str, Any] | None:
+    norm = " ".join(search_words(label))
+    if not norm:
+        return None
+    for keys, anchor in HCMC_CAMPUS_ANCHORS:
+        for key in keys:
+            if re.search(rf"\b{re.escape(key)}\b", norm):
+                return dict(anchor)
+    return None
+
+
+def normalize_hcmc_district(value: str) -> str:
+    norm = " ".join(search_words(value))
+    m = re.fullmatch(r"(?:quan|q) ?(1[0-2]|[1-9])", norm)
+    if m:
+        return "Quận " + m.group(1)
+    return HCMC_DISTRICTS.get(norm, "")
 
 
 def normalize_drinks(req):
@@ -194,9 +304,9 @@ class SmartRouteGateway:
             if set(prev["visit_order"]) == set(req["required_interests"]) and not req.get("visit_order"):
                 req["visit_order"] = prev["visit_order"]
 
-        cinema = re.search(r"\b(?:xem phim|coi phim|rap (?:chieu )?phim) (?:o |tai )?(?:quan |q ?)(1[0-2]|[1-9])\b", words)
+        cinema = re.search(r"\b(?:xem phim|coi phim|rap (?:chieu )?phim) (?:o |tai )?(?:(?:quan |q ?)(1[0-2]|[1-9])|(thu duc|binh thanh|go vap|phu nhuan|tan binh|tan phu|binh tan|binh chanh|nha be|hoc mon|cu chi|can gio))\b", words)
         if cinema:
-            req["cinema_area"] = "Quận " + cinema.group(1)
+            req["cinema_area"] = ("Quận " + cinema.group(1)) if cinema.group(1) else HCMC_DISTRICTS[cinema.group(2)]
             if "entertainment" not in req["required_interests"]:
                 req["required_interests"].append("entertainment")
             req["preferred_interests"] = [t for t in req["preferred_interests"] if t != "entertainment"]
@@ -212,7 +322,10 @@ class SmartRouteGateway:
                     order.append("food")
             if len(order) >= 2 and len(set(order)) == len(order) and set(order) == set(req["required_interests"]):
                 req["visit_order"] = order
-        if not re.fullmatch(r"quan (?:1[0-2]|[1-9])", " ".join(search_words(req.get("cinema_area", "")))):
+        norm_cinema_area = normalize_hcmc_district(req.get("cinema_area", ""))
+        if norm_cinema_area:
+            req["cinema_area"] = norm_cinema_area
+        else:
             req.pop("cinema_area", None)
         # Giu ten rieng sau loai dia diem khi AI chi giu lai tu khoa chung.
         promenade = re.search(r"\bphố đi bộ\s+([^,.;!?]+?)(?=\s+(?:rồi|sau đó|lúc|vào|ở|tại|và|trong|với)\b|[,.;!?]|$)",text,re.I)
@@ -278,17 +391,29 @@ class SmartRouteGateway:
             lat, lng = float(start["lat"]), float(start["lng"])
             if not (-90 <= lat <= 90 and -180 <= lng <= 180):
                 raise ValueError("Tọa độ xuất phát không hợp lệ")
+            if not in_hcmc(lat, lng):
+                return 422, {
+                    "status": "ERROR",
+                    "code": "INVALID_INPUT",
+                    "message": "Hiện SmartRoute chỉ hỗ trợ lập lịch trình trong phạm vi TP. Hồ Chí Minh.",
+                }
             geo = {"lat": lat, "lng": lng, "label": str(start.get("label") or f"Điểm đã chọn ({lat:.5f}, {lng:.5f})")[:240]}
         else:
             if prev and "start_lat" in prev and prev["start_label"] == req["start_label"]:
                 geo = {"lat": prev["start_lat"], "lng": prev["start_lng"], "label": prev["start_label"], "place_id": prev.get("start_place_id")}
             else:
-                geo = self.maps.geocode(req["start_label"])
+                geo = resolve_hcmc_anchor(req["start_label"]) or self.maps.geocode(req["start_label"])
         if not geo:
             return 422, {
                 "status": "ERROR",
                 "code": "INVALID_INPUT",
-                "message": f"Chưa tìm được điểm xuất phát {req['start_label']}. Bạn có thể ghi thêm tên đường và quận?",
+                "message": f"Chưa tìm được điểm xuất phát {req['start_label']} trong phạm vi TP. Hồ Chí Minh. Bạn có thể ghi thêm tên đường và quận?",
+            }
+        if not in_hcmc(geo["lat"], geo["lng"]):
+            return 422, {
+                "status": "ERROR",
+                "code": "INVALID_INPUT",
+                "message": "Hiện SmartRoute chỉ hỗ trợ lập lịch trình trong phạm vi TP. Hồ Chí Minh.",
             }
         req["start_place_id"] = (start.get("place_id") if start else geo.get("place_id"))
         req["start_lat"] = geo["lat"]
@@ -361,7 +486,7 @@ class SmartRouteGateway:
             # Tam tim kiem khac voi diem xuat phat tinh thoi gian di chuyen.
             district = req.get("cinema_area", "")
             center = {"lat": req["start_lat"], "lng": req["start_lng"]}
-            if district:
+            if district and " ".join(search_words(district)) not in " ".join(search_words(req.get("start_label", ""))):
                 center = self.maps.geocode(district + ", Hồ Chí Minh")
                 if not center:
                     return 200, {"status":"FALLBACK", "reason":"NO_MATCH", "request":req, "message":f"Không xác định được {district}."}
@@ -597,6 +722,12 @@ class SmartRouteGateway:
         else:
             payload = {"session_id":sid,"request":parsed["request"],"exclude_ids":data.get("exclude_ids")}
             pst, plan_body = self.plan(payload)
+            if plan_body.get("reason") in ("WAIT_TOO_LONG", "MEAL_WINDOW_MISSED") and parsed["request"].get("meal_windows"):
+                relaxed_req = dict(parsed["request"], meal_windows=[])
+                r_st, r_body = self.plan({"session_id": sid, "request": relaxed_req, "exclude_ids": data.get("exclude_ids")})
+                if r_body.get("status") == "OK":
+                    r_body.setdefault("warnings", []).append("Đã nới khung giờ bữa ăn cố định để tránh phải chờ quá lâu.")
+                    pst, plan_body = r_st, r_body
             if plan_body.get("reason") == "REQUIRED_MISSING":
                 recovered = self.retry_missing_places(payload, plan_body, msg)
                 if recovered:
