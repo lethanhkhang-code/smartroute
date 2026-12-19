@@ -154,20 +154,80 @@ class LlmClient:
 
 
     def retry_queries(self, message, choices):
-        if not self.haiku_key or not choices:
+        if (not self.api_key and not self.haiku_key) or not choices:
             return {}
         prompt = (
-            "Chọn một từ khóa cho mỗi nhóm trong danh sách choices để tìm lại địa điểm. "
-            "Chỉ dùng giá trị có trong danh sách. Trả JSON theo dạng {tag: keyword}."
+            "Chọn một từ khóa tiếng Việt phù hợp nhất cho mỗi nhóm trong danh sách choices để tìm lại địa điểm tại TP.HCM. "
+            "Chỉ dùng giá trị có trong danh sách choices. Trả về JSON dạng {tag: keyword}."
         )
         try:
-            result = json.loads(self._call_haiku(prompt, json.dumps(
-                {"message":message,"choices":choices},ensure_ascii=False), True))
-        except (OSError, ValueError, KeyError, TypeError):
+            raw = self._generate(
+                prompt,
+                json.dumps({"message": message, "choices": choices}, ensure_ascii=False),
+                True,
+            )
+            result = json.loads(_extract_json(raw))
+        except (OSError, ValueError, KeyError, TypeError, RuntimeError):
             return {}
-        if not isinstance(result,dict):
+        if not isinstance(result, dict):
             return {}
-        return {tag:query for tag,query in result.items() if query in choices.get(tag,[])}
+        return {tag: query for tag, query in result.items() if query in choices.get(tag, [])}
+
+    def rerank_places(
+        self,
+        query_text: str,
+        candidates: list[dict[str, Any]],
+        tag: str = "",
+        max_keep: int = 8,
+    ) -> list[dict[str, Any]]:
+        """Dung AI loc rac/nham dau tieng Viet va xep hang ung vien co that tu TomTom/Goong.
+        Tuyet doi khong bia dia diem, chi chon va sap xep cac id da co san.
+        """
+        if len(candidates) <= 1 or (not self.api_key and not self.haiku_key):
+            return candidates
+        compact = [
+            {
+                "id": str(i),
+                "name": str(c.get("name") or c.get("label") or "")[:90],
+                "address": str(c.get("address") or "")[:110],
+                "types": c.get("types") or [],
+            }
+            for i, c in enumerate(candidates[:14])
+        ]
+        system = (
+            "Ban la bo loc va xep hang dia diem tai TP.HCM. "
+            "Nhan yeu cau nguoi dung va danh sach ung vien co that. "
+            "Hay tra ve DUNG MOT DOI TUONG JSON dang {\"keep\": [\"0\", \"2\", ...]} gom danh sach id phu hop nhat theo thu tu uu tien giam dan:\n"
+            "- LOAI BO cac ket qua nham dau tieng Viet (VD tim 'phố đi bộ' nhung ra 'phở bò', tim 'cơm' ra '.com', tim 'Huệ' ra 'Huế'), "
+            "hoac khong dung loai hoat dong (VD tim rap phim ra truong hoc/ngan hang).\n"
+            "- UU TIEN quan/dia diem co ten rieng ro rang, quen thuoc, dung mon/khu vuc hon cac ten chung chung nhu 'Quán Ăn', 'Cơm', 'Cà Phê'.\n"
+            "- Chi dung cac id co trong danh sach dau vao. Neu tat ca deu hop le thi giu lai va sap xep tot nhat len dau."
+        )
+        user = json.dumps(
+            {"query": query_text[:200], "tag": tag, "candidates": compact},
+            ensure_ascii=False,
+        )
+        try:
+            raw = self._generate(system, user, True)
+            parsed = json.loads(_extract_json(raw))
+            keep_ids = parsed.get("keep")
+            if not isinstance(keep_ids, list) or not keep_ids:
+                return candidates
+            ordered: list[dict[str, Any]] = []
+            used: set[int] = set()
+            for item_id in keep_ids:
+                try:
+                    idx = int(item_id)
+                except (TypeError, ValueError):
+                    continue
+                if 0 <= idx < len(candidates) and idx not in used:
+                    used.add(idx)
+                    ordered.append(candidates[idx])
+                    if len(ordered) >= max_keep:
+                        break
+            return ordered if ordered else candidates
+        except (OSError, ValueError, KeyError, TypeError, RuntimeError):
+            return candidates
 
     def _call_gemini(self, system_prompt: str, user_prompt: str, json_mode: bool) -> str:
         if not self.api_key:

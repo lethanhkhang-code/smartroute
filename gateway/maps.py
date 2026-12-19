@@ -203,6 +203,16 @@ TAG_TO_QUERY = {
     "checkin": "phố đi bộ",
 }
 
+# Ma danh muc POI chinh thuc cua TomTom de tranh tra nham truong hoc/cua hang/ten mien.
+TOMTOM_CATEGORY_SET = {
+    "food": "7315",          # Restaurant
+    "cafe": "9376",          # Cafe / Pub
+    "cinema": "7342",        # Movie Theater
+    "nature": "9362",        # Park & Recreation Area
+    "history": "7317",       # Museum
+    "shopping": "7373",      # Shopping Center
+}
+
 TAG_DEFAULT_PRICE = {
     "food": (50000, 70000, 100000),
     "cafe": (35000, 45000, 65000),
@@ -446,6 +456,7 @@ class MapsClient:
         lng: float | None = None,
         radius_km: float = 15.0,
         limit: int = 8,
+        category_set: str = "",
     ) -> list[dict[str, Any]]:
         """Tim dia diem trong TP.HCM qua TomTom Search API (du phong cho Goong o H2)."""
         key = os.getenv("TOMTOM_API_KEY", "").strip()
@@ -455,12 +466,14 @@ class MapsClient:
         s, w, n, e = HCMC_BOUNDS
         params: dict[str, Any] = {
             "countrySet": "VN",
-            "limit": max(1, min(20, int(limit) + 4)),
+            "limit": max(1, min(20, int(limit) + 6)),
             "language": "vi-VN",
             "openingHours": "nextSevenDays",
             "topLeft": f"{n},{w}",
             "btmRight": f"{s},{e}",
         }
+        if category_set:
+            params["categorySet"] = category_set
         if lat is not None and lng is not None and in_hcmc(lat, lng):
             params["lat"] = f"{float(lat):.5f}"
             params["lon"] = f"{float(lng):.5f}"
@@ -500,8 +513,15 @@ class MapsClient:
             name = poi.get("name") or address
             if not name:
                 continue
-            # Tranh khop nham ten mien .com/.vn khi tim "cơm"
-            if "cơm" in q_norm and ".com" in name.lower() and "cơm" not in unicodedata.normalize("NFC", name.casefold()):
+            # Tranh khop nham ten mien .com/.vn hoac nham dau pho/pho, hue/hue
+            name_nfc = unicodedata.normalize("NFC", name.casefold())
+            if "cơm" in q_norm and ".com" in name.lower() and "cơm" not in name_nfc:
+                continue
+            if "phở" in q_norm and "phố" in name_nfc and "phở" not in name_nfc:
+                continue
+            if "phố" in q_norm and "phở" in name_nfc and "phố" not in name_nfc:
+                continue
+            if "huệ" in q_norm and "huế" in name_nfc and "huệ" not in name_nfc:
                 continue
             raw_id = str(row.get("id") or sha256(f"{name}:{rlat}:{rlng}".encode()).hexdigest()[:16])
             pid = "tomtom:" + raw_id
@@ -815,17 +835,23 @@ class MapsClient:
                 else:
                     preds = self.autocomplete(keyword, lat, lng, radius_km=radius_km, limit=per_tag)
             except (MapRateLimit, OSError, RuntimeError):
-                # Du phong TomTom Search: dung tu khoa sach + toa do tam (khong ghep ten quan vi TomTom da loc theo lat/lon/radius).
+                # Du phong TomTom Search: dung tu khoa sach + toa do tam + categorySet de loc dung loai POI.
+                cat_set = ""
                 if target:
                     tomtom_query = target
                 elif cinema:
                     tomtom_query = "rạp chiếu phim"
+                    cat_set = TOMTOM_CATEGORY_SET["cinema"]
                 elif specific:
                     tomtom_query = " ".join(filter(None, [dish, venue]))
+                    cat_set = TOMTOM_CATEGORY_SET.get(tag, "")
                 else:
                     tomtom_query = queries.get(tag) or TAG_TO_QUERY.get(tag, tag)
+                    cat_set = TOMTOM_CATEGORY_SET.get(tag, "")
                 tt_radius = min(radius_km, 8.0) if (destination or cinema_area) and not target else radius_km
-                tt_items = self.tomtom_places(tomtom_query, lat, lng, radius_km=tt_radius, limit=max(6, per_tag))
+                tt_items = self.tomtom_places(tomtom_query, lat, lng, radius_km=tt_radius, limit=max(8, per_tag), category_set=cat_set)
+                if not tt_items and cat_set:
+                    tt_items = self.tomtom_places(tomtom_query, lat, lng, radius_km=tt_radius, limit=max(8, per_tag))
                 if tt_items:
                     preds = [
                         dict(place_id=p["place_id"], description=p["name"], types=p.get("types") or [])

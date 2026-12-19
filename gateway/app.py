@@ -79,11 +79,12 @@ def log_request_failure(path: str, error: Exception) -> None:
 
 
 CATEGORY_ALIASES = {
-    "food": ["quán ăn", "nhà hàng"],
-    "cafe": ["quán cà phê", "coffee"],
-    "history": ["bảo tàng", "museum"],
+    "food": ["quán ăn", "nhà hàng", "quán cơm", "bún bò", "phở", "hủ tiếu"],
+    "cafe": ["quán cà phê", "coffee", "trà sữa", "cà phê"],
+    "history": ["bảo tàng", "di tích", "museum"],
     "nature": ["công viên", "park"],
-    "shopping": ["trung tâm thương mại", "shopping mall"],
+    "shopping": ["trung tâm thương mại", "siêu thị", "shopping mall"],
+    "entertainment": ["rạp chiếu phim", "cinema", "khu vui chơi"],
 }
 
 HCMC_DISTRICTS = {
@@ -508,6 +509,21 @@ class SmartRouteGateway:
                 cinema_area=district,
                 limit=12,
             )
+
+            # Dung AI loc/xep hang lai ung vien TomTom de uu tien quan co ten ro rang va dung dau tieng Viet.
+            if places and any(str(p.get("place_id", "")).startswith("tomtom:") for p in places):
+                reranked: list[dict[str, Any]] = []
+                by_tag: dict[str, list[dict[str, Any]]] = {}
+                for p in places:
+                    t = (p.get("tags") or [""])[0]
+                    by_tag.setdefault(t, []).append(p)
+                for t, group in by_tag.items():
+                    if len(group) >= 2 and any(str(p.get("place_id", "")).startswith("tomtom:") for p in group):
+                        q_hint = req.get("targets", {}).get(t) or req.get("queries", {}).get(t) or (dish if t == "food" else "") or TAG_TO_QUERY.get(t, t)
+                        group = self.llm.rerank_places(q_hint, group, tag=t, max_keep=len(group))
+                    reranked.extend(group)
+                if reranked:
+                    places = reranked
 
             if not places:
                 return 200, {"status":"FALLBACK","reason":"REQUIRED_MISSING","request":req,
@@ -964,6 +980,8 @@ class RequestHandler(BaseHTTPRequestHandler):
                     self._send_json(503, {"status": "ERROR", "code": "MAP_UNAVAILABLE",
                                          "message": "Chưa tra được địa điểm. Bạn có thể nhập tọa độ thủ công."})
                 else:
+                    if result.get("provider") == "tomtom" and len(result.get("items") or []) >= 2:
+                        result["items"] = GATEWAY.llm.rerank_places(text.strip(), result["items"], max_keep=5)
                     for item in result["items"]:
                         if visit_day:
                             item["visit"] = GATEWAY.maps.visit_info(item, visit_day, result["provider"])
