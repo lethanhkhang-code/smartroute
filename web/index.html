@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <link rel="icon" href="data:,">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartRoute · Lịch trình của tôi</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="manual.css"/>
+</head>
+<body data-mode="home">
+  <section id="home">
+    <header><strong><svg width="42" height="42" viewBox="0 0 42 42" aria-hidden="true"><rect width="42" height="42" rx="13" fill="#087964"/><path d="M10 30L18 12L24 28L32 10" stroke="white" stroke-width="3" fill="none" stroke-linejoin="round"/><circle cx="32" cy="10" r="4" fill="#fbd277"/></svg> SmartRoute</strong><button id="library">Lịch trình của tôi ↗</button></header>
+    <article>
+      <svg class="atlas" viewBox="0 0 1100 310" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+        <defs><pattern id="streets" width="116" height="80" patternUnits="userSpaceOnUse" patternTransform="rotate(-22)">
+        <path d="M0 0H116V80H0ZM42 0V80M42 44H116" fill="none" stroke="#fff" stroke-width="4" opacity=".65"/></pattern>
+        <linearGradient id="shade"><stop stop-color="#ddf4e7"/><stop offset=".65" stop-color="#ddf4e7" stop-opacity="0"/></linearGradient></defs>
+        <rect width="1100" height="310" fill="#dceee2"/><path fill="#b3dfc9" d="M870 60l60-25 40 80-65 26zM640 220l90-35 44 110-88 32z"/>
+        <rect width="1100" height="310" fill="url(#streets)"/>
+        <path d="M800-40Q770 104 936 166T1130 350" stroke="#8bccd6" stroke-width="51" fill="none"/>
+        <rect width="1100" height="310" fill="url(#shade)"/>
+        <path d="M561 224L662 182 686 236 810 186 769 95 898 43 948 154 1014 129" stroke="#087964" stroke-width="7" stroke-linejoin="round" fill="none"/>
+        <g stroke="#087964" fill="white" stroke-width="5"><circle cx="561" cy="224" r="10"/><circle cx="810" cy="186" r="10"/><circle cx="898" cy="43" r="10"/></g>
+        <path d="M1014 132Q956 68 1014 57Q1072 68 1014 132" fill="#f6b54b" stroke="#604318" stroke-width="2"/><circle cx="1014" cy="85" r="10" fill="white"/>
+      </svg>
+      <div><small>SMARTROUTE &nbsp; / &nbsp; LÊN KẾ HOẠCH</small><h1>Hôm nay bạn<br>muốn đi đâu?</h1></div>
+    </article>
+    <div class="paths">
+      <button id="manual-start"><b>01</b><strong>Tự tạo lịch trình</strong><span>Tôi đã có những địa điểm muốn đến và cần kiểm tra lịch trình.</span><em>Thiết lập chuyến đi →</em></button>
+      <button id="auto-start"><b>02</b><strong>Gợi ý lịch trình</strong><span>Tôi chưa biết nên đi đâu và muốn SmartRoute đề xuất.</span><em id="auto-label">Xem gợi ý →</em></button>
+    </div>
+    <button id="resume" hidden>Tiếp tục lịch đang mở →</button>
+  </section>
+  <div id="notice" role="status" hidden></div>
+  <div class="app">
+    <!-- Cột trái: Chat + Biểu mẫu điều chỉnh + Chi tiết lộ trình -->
+    <aside id="manual">
+    <div class="bar"><button id="back">← Trang chủ</button><button id="my">Lịch trình của tôi</button></div>
+    <div id="setup">
+      <h2>Thiết lập chuyến đi</h2>
+      <p>Chọn thứ tự ghé tối đa 20 địa điểm trong ngày.</p>
+      <form id="trip">
+        <label class="wide">Tên chuyến đi<input name="title" maxlength="150" required placeholder="Một ngày ở Sài Gòn"></label>
+        <label>Ngày đi<input type="date" name="date" required></label>
+        <label>Phương tiện<select name="transport"><option value="MOTORBIKE">Xe máy</option><option value="WALK">Đi bộ</option><option value="CAR">Ô tô</option></select></label>
+        <label class="wide">Điểm xuất phát<input name="start_label" required value="Chợ Bến Thành"></label>
+        <label>Vĩ độ<input name="start_lat" type="number" step="any" min="-90" max="90" required value="10.772"></label>
+        <label>Kinh độ<input name="start_lng" type="number" step="any" min="-180" max="180" required value="106.698"></label>
+        <label>Khởi hành<input name="departure" type="time" required value="09:00"></label>
+        <label>Kết thúc<input name="deadline" type="time" required value="18:00"></label>
+        <label>Số người<input name="party_size" type="number" min="1" required value="1"></label>
+        <label>Chờ tối đa (phút)<input name="max_wait_minutes" type="number" min="0" required value="15"></label>
+        <label class="wide">Ngân sách cả nhóm (đ)<input type="number" name="budget" min="0" placeholder="Không giới hạn"></label>
+        <label class="wide" id="demo-label"><span><input type="checkbox" name="demo"> Dùng danh mục và thời gian mô phỏng</span></label>
+        <button id="create" class="primary wide">Tạo lịch trình</button>
+        <button type="button" class="wide" id="cancel-trip">Hủy</button>
+      </form>
+    </div>
+    <section id="itinerary" hidden>
+      <div id="summary"></div>
+      <div class="bar"><button id="edit-trip">Sửa chuyến</button><button id="undo">Hoàn tác</button><button id="redo">Làm lại</button></div>
+      <div id="sequence"></div>
+      <div class="bar"><button id="add">+ Thêm điểm</button><button id="verify">Kiểm tra</button><button class="primary" id="save">Lưu lịch</button></div>
+      <button id="manage-catalog">Quản lý danh mục</button>
+      <button id="close-trip">Đóng lịch</button>
+    </section>
+    </aside>
+    <aside class="sidebar">
+      <header class="header">
+        <svg width="42" height="42" viewBox="0 0 42 42" aria-hidden="true"><rect width="42" height="42" rx="13" fill="#087964"/><path d="M10 30L18 12L24 28L32 10" stroke="white" stroke-width="3" fill="none" stroke-linejoin="round"/><circle cx="32" cy="10" r="4" fill="#fbd277"/></svg>
+        <div><h1>SmartRoute</h1><small id="status-bar">Đang kết nối…</small></div>
+        <button id="btn-history">Lịch của tôi</button>
+      </header>
+      <nav><button id="auto-home">← Trang chủ</button>
+        <button id="chat-tab" aria-pressed="true">Trò chuyện</button>
+        <button id="route-tab" aria-pressed="false" disabled>Lộ trình</button>
+      </nav>
+      <div class="origin">
+        <input type="search" id="origin" placeholder="Tìm điểm xuất phát…" aria-label="Tìm điểm xuất phát" aria-controls="suggestions" autocomplete="off" />
+        <select id="vehicle" aria-label="Phương tiện di chuyển" title="Phương tiện di chuyển">
+          <option value="bike">Xe máy</option>
+          <option value="car">Ô tô</option>
+          <option value="walk">Đi bộ</option>
+        </select>
+        <div class="hidden" id="suggestions" aria-live="polite"></div>
+      </div>
+      <div id="chat-box" class="chat-box" role="log">
+        <section class="intro">
+          <h2>Hôm nay bạn muốn<br>đi đâu?</h2>
+          <p>Chọn điểm xuất phát trên bản đồ hoặc nhập địa chỉ cùng yêu cầu vào ô chat.</p>
+          <button class="idea" data-tags="cafe,checkin" data-text="Tìm quán cà phê và nơi chụp ảnh trong 2 giờ, ngân sách 150k">Cà phê &amp; chụp ảnh <span>2 giờ ↗</span></button>
+          <button class="idea" data-tags="food,culture" data-text="Tìm quán ăn và địa điểm văn hóa trong 3 giờ, ngân sách 250k">Ăn uống &amp; văn hóa <span>3 giờ ↗</span></button>
+          <button id="btn-sample">Xem lộ trình mẫu →</button>
+        </section>
+      </div>
+      <section id="result-panel" class="hidden">
+        <div class="heading"><h2 id="route-title">Lộ trình</h2><button id="btn-toggle-form">Điều chỉnh</button></div>
+        <div id="choices" class="hidden">
+          <button id="previous">← Trước</button>
+          <strong id="position" aria-live="polite"></strong>
+          <button id="next">Tiếp →</button>
+        </div>
+        <form id="offline-form" class="offline-form hidden">
+          <div class="grid-2">
+            <label>Thời lượng (phút)
+              <input type="number" id="f-time" value="120" min="15" max="1440" />
+            </label>
+            <label>Ngân sách (VND)
+              <input type="number" id="f-budget" value="250000" min="0" step="10000" />
+            </label>
+            <label>Số điểm tối đa
+              <input type="number" id="f-stops" value="4" min="1" max="4" />
+            </label>
+            <label>Ngày và giờ đi
+              <input type="datetime-local" id="f-dep" required />
+            </label>
+          </div>
+          <button type="submit">Cập nhật lộ trình</button>
+        </form>
+        <div class="metrics">
+          <div class="metric"><span>Dự kiến</span><strong id="m-cost">0đ</strong></div>
+          <div class="metric"><span>Khoảng chi phí</span><strong id="m-range">0đ</strong></div>
+          <div class="metric"><span>Thời gian</span><strong id="m-time">0 phút</strong></div>
+        </div>
+        <div id="warnings-box" class="warnings hidden"></div>
+        <div id="stops-box" class="stops"></div>
+        <p id="estimate">Giá và giờ mở cửa là ước tính. Goong chưa cung cấp đánh giá của khách.</p>
+        <div class="action-row">
+          <button type="button" id="btn-confirm-time" class="secondary hidden">Xác nhận đổi giờ</button>
+          <button type="button" id="edit-copy">Chỉnh sửa</button>
+          <button type="button" id="btn-save" class="primary hidden">Lưu lộ trình</button>
+        </div>
+        <div class="manage">
+          <button id="different">Tìm quán khác</button>
+          <button id="remove-route">Xóa lộ trình này</button>
+        </div>
+      </section>
+
+      <button id="clear-start" type="button" class="secondary hidden"></button>
+      <form id="chat-form" class="chat-form">
+        <input id="chat-input" type="text" placeholder="Từ chợ Bến Thành, tìm quán ăn…" autocomplete="off" required />
+        <button type="submit" id="btn-send">Gửi</button>
+      </form>
+    </aside>
+
+    <!-- Cột phải: Bản đồ Goong Maps thật (tự dự phòng Canvas nếu mất mạng) -->
+    <main class="map-area">
+      <section id="catalog" hidden>
+        <div class="bar"><h2 id="select-title">Thêm địa điểm</h2><button id="stop-search">Hủy</button></div>
+        <form id="find">
+          <input id="term" type="search" placeholder="Tên có hoặc không dấu" aria-label="Tên địa điểm">
+          <select id="category" aria-label="Loại"><option value="">Mọi loại</option><option value="food">Ăn uống</option><option value="cafe">Cà phê</option><option value="checkin">Chụp ảnh</option><option value="history">Lịch sử</option><option value="culture">Văn hóa</option><option value="nature">Thiên nhiên</option><option value="shopping">Mua sắm</option><option value="entertainment">Giải trí</option></select>
+          <select id="rank" aria-label="Xếp hạng"><option value="RATING_DESC">Đánh giá cao</option><option value="PRICE_ASC">Giá thấp</option></select>
+          <select id="limit" aria-label="Số kết quả"><option value="5">Top 5</option><option value="10">Top 10</option></select>
+          <label><input type="checkbox" id="region"> Vùng bản đồ</label>
+          <label id="by-time"><input type="checkbox" id="travel-order"> Thời gian đến trong danh sách đề xuất</label>
+          <button class="primary">Tìm kiếm</button>
+        </form>
+        <div class="bar"><button id="new-place">+ Nhập địa điểm</button><button id="favorites">Đã đánh dấu</button><button id="online">Tra địa điểm</button></div>
+        <div id="matches"></div>
+      </section>
+      <section id="browse">
+        <div class="lookup">
+          <input id="find-place" type="search" placeholder="Tìm quán, địa điểm…" aria-label="Tra cứu địa điểm" autocomplete="off">
+          <button id="saved-places">Đã lưu</button>
+          <button id="in-view" title="Lọc địa điểm đã tra trong vùng bản đồ" aria-pressed="false">Trong vùng</button>
+        </div>
+        <div id="found" class="hidden">
+          <div class="heading"><strong id="found-title"></strong><button id="hide-found" aria-label="Đóng danh sách">×</button></div>
+          <div id="found-items"></div>
+          <button id="add-google" class="hidden">+ Thêm từ Google Maps</button>
+        </div>
+      </section>
+      <div id="traffic-panel" class="hidden">
+        <button id="traffic" type="button" aria-pressed="false" aria-controls="traffic-legend">Giao thông</button>
+        <div id="traffic-legend" class="hidden">
+          <span>Thoáng</span><span>Chậm</span><span>Đông</span><span>Ùn tắc</span>
+          <small>© TomTom</small>
+        </div>
+        <small id="traffic-status" role="status"></small>
+      </div>
+      <div class="map-toolbar">
+        <span id="map-caption">Bản đồ Goong Maps (đường đi thực tế)</span>
+      </div>
+      <div id="map"></div>
+      <div id="empty-map" class="hidden">Sơ đồ sẽ hiện khi có lộ trình</div>
+      <canvas id="route-canvas" class="hidden"></canvas>
+    </main>
+  </div>
+
+  <dialog id="place-info" aria-labelledby="place-name">
+    <div class="heading"><small id="place-source"></small><button aria-label="Đóng" onclick="this.closest('dialog').close()">×</button></div>
+    <h2 id="place-name"></h2>
+    <p id="place-address"></p>
+    <dl id="place-data"></dl>
+    <div id="extra-info" aria-live="polite"></div>
+    <button id="more-google" hidden>Tra thêm giờ mở cửa, liên hệ và đánh giá</button>
+    <div id="google-info" aria-live="polite"></div>
+    <div class="manage"><button id="star-place">Lưu địa điểm</button><button id="from-place">Xuất phát từ đây</button></div>
+    <a id="google-link" target="_blank" rel="noopener noreferrer">Mở Google Maps ↗</a>
+    <p id="place-message" role="status"></p>
+  </dialog>
+  <dialog id="import-link">
+    <form id="google-form">
+      <div class="heading"><h2>Lưu Google Maps</h2><button type="button" onclick="this.closest('dialog').close()">×</button></div>
+      <label>Tìm trên Google Maps<input id="google-query" placeholder="Tên quán, khu vực"></label>
+      <button type="button" id="google-search">Tra Google Places</button>
+      <div id="google-results"></div>
+      <hr>
+      <label>Tên tự đặt để tra cứu<input id="alias" required maxlength="200" placeholder="Ví dụ: Bánh tráng Tôm Tít"></label>
+      <label>Liên kết chia sẻ Google Maps<input type="url" id="google-url" required maxlength="2048" placeholder="https://maps.app.goo.gl/…"></label>
+      <button>Lưu địa điểm</button><p id="link-message" role="status"></p>
+    </form>
+  </dialog>
+  <dialog id="admin">
+    <div class="bar"><h2>Danh mục cá nhân</h2><button id="admin-close">Đóng</button></div>
+    <form id="admin-filter">
+      <label>Mã địa điểm<input id="admin-id" placeholder="Để trống để tìm theo vùng"></label>
+      <fieldset><legend>Vùng tọa độ</legend>
+        <label>Nam<input type="number" step="any" required id="south" value="-90"></label>
+        <label>Tây<input type="number" step="any" required id="west" value="-180"></label>
+        <label>Bắc<input type="number" step="any" required id="north" value="90"></label>
+        <label>Đông<input type="number" step="any" required id="east" value="180"></label>
+      </fieldset>
+      <button class="primary">Tra cứu</button>
+    </form>
+    <div id="admin-results"></div>
+  </dialog>
+  <dialog id="shelf"><div class="bar"><h2>Lịch trình của tôi</h2><button id="exit-shelf">Đóng</button></div><div id="stored"></div></dialog>
+  <dialog id="question"><form method="dialog"><h2 id="question-title"></h2><div id="fields"></div><div class="bar"><button type="button" id="cancel">Hủy</button><button value="yes" class="primary" id="accept">Xác nhận</button></div></form></dialog>
+  <script defer src="places.js"></script>
+  <script defer src="traffic.js"></script>
+  <script defer src="app.js"></script>
+  <script defer src="editor.js"></script>
+</body>
+</html>

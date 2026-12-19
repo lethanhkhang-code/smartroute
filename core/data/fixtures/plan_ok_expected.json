@@ -1,0 +1,74 @@
+{
+  "status": "OK",
+  "provider": "matrix",
+  "policy": "COST",
+  "budget_mode": "FLEXIBLE",
+  "party_size": 2,
+  "score_units": 1000000,
+  "score": 1500000,
+  "exhaustive": true,
+  "departure_at": "2026-12-15T10:40:00+07:00",
+  "total_min": 90,
+  "total_cost": 100000,
+  "min_cost": 100000,
+  "max_cost": 100000,
+  "budget_used": 100000,
+  "potential_excess": 0,
+  "stops": [
+    {
+      "id": "SIM00",
+      "name": "Quán mẫu 0",
+      "lat": 10.7772,
+      "lng": 106.6953,
+      "visit_minutes": 40,
+      "hours_source": "CURRENT",
+      "price": {
+        "min": 50000,
+        "expected": 50000,
+        "max": 50000,
+        "source": "VERIFIED",
+        "checked_on": "2026-12-14"
+      },
+      "meal": "LUNCH",
+      "travel_minutes": 18,
+      "arrival": 658,
+      "wait_minutes": 2,
+      "start": 660,
+      "finish": 700,
+      "arrival_at": "2026-12-15T10:58:00+07:00",
+      "finish_at": "2026-12-15T11:40:00+07:00",
+      "path": []
+    },
+    {
+      "id": "SIM01",
+      "name": "Góc ảnh mẫu 1",
+      "lat": 10.7775,
+      "lng": 106.6953,
+      "visit_minutes": 20,
+      "hours_source": "CURRENT",
+      "price": {
+        "min": 0,
+        "expected": 0,
+        "max": 0,
+        "source": "VERIFIED",
+        "checked_on": "2026-12-14"
+      },
+      "meal": null,
+      "travel_minutes": 10,
+      "arrival": 710,
+      "wait_minutes": 0,
+      "start": 710,
+      "finish": 730,
+      "arrival_at": "2026-12-15T11:50:00+07:00",
+      "finish_at": "2026-12-15T12:10:00+07:00",
+      "path": []
+    }
+  ],
+  "warnings": [],
+  "filtered": [],
+  "stats": {
+    "nodes": 0,
+    "searches": 1,
+    "elapsed_ms": 0
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "route_id": "31b92f2d862b6a165a9e1df14199f29a3cbbebac1200edd98916ce8921358fc2",
+  "payload_canonical": "{\"budget\":250000,\"budget_mode\":\"FLEXIBLE\",\"budget_used\":100000,\"departure_utc\":\"2026-12-15T03:40:00Z\",\"party_size\":2,\"policy\":\"COST\",\"provider\":\"matrix\",\"stops\":[{\"finish\":700,\"id\":\"SIM00\",\"meal\":\"LUNCH\",\"price\":{\"expected\":50000,\"max\":50000,\"min\":50000,\"source\":\"VERIFIED\"},\"start\":660,\"travel_minutes\":18,\"wait_minutes\":2},{\"finish\":730,\"id\":\"SIM01\",\"meal\":\"\",\"price\":{\"expected\":0,\"max\":0,\"min\":0,\"source\":\"VERIFIED\"},\"start\":710,\"travel_minutes\":10,\"wait_minutes\":0}],\"total_cost\":100000,\"total_min\":90,\"v\":1}"
+}

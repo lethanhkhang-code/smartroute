@@ -1,0 +1,110 @@
+{
+  "request": {
+    "start_label": "START mô phỏng",
+    "start_lat": 10.7769,
+    "start_lng": 106.6953,
+    "departure_at": "2026-12-15T10:40:00+07:00",
+    "time_minutes": 180,
+    "budget": 250000,
+    "budget_mode": "FLEXIBLE",
+    "budget_scope": "WHOLE_GROUP",
+    "party_size": 2,
+    "min_stops": 2,
+    "max_stops": 4,
+    "min_rating": 4.0,
+    "max_distance_km": 3.0,
+    "policy": "COST",
+    "required_interests": [
+      "food",
+      "checkin"
+    ],
+    "preferred_interests": [],
+    "meal_windows": [
+      {
+        "tag": "food",
+        "meal": "LUNCH",
+        "start": 660,
+        "end": 840
+      }
+    ],
+    "max_wait_minutes": 15
+  },
+  "places": [
+    {
+      "id": "SIM00",
+      "name": "Quán mẫu 0",
+      "tags": [
+        "food"
+      ],
+      "rating": 4.5,
+      "lat": 10.7772,
+      "lng": 106.6953,
+      "visit_minutes": 40,
+      "hours_source": "CURRENT",
+      "windows": [
+        [
+          600,
+          1320
+        ]
+      ],
+      "price": {
+        "min": 50000,
+        "expected": 50000,
+        "max": 50000,
+        "source": "VERIFIED",
+        "checked_on": "2026-12-14"
+      }
+    },
+    {
+      "id": "SIM01",
+      "name": "Góc ảnh mẫu 1",
+      "tags": [
+        "checkin"
+      ],
+      "rating": 4.5,
+      "lat": 10.7775,
+      "lng": 106.6953,
+      "visit_minutes": 20,
+      "hours_source": "CURRENT",
+      "windows": [
+        [
+          600,
+          1320
+        ]
+      ],
+      "price": {
+        "min": 0,
+        "expected": 0,
+        "max": 0,
+        "source": "VERIFIED",
+        "checked_on": "2026-12-14"
+      }
+    }
+  ],
+  "travel_minutes": [
+    {
+      "from": "START",
+      "to": "SIM00",
+      "status": "OK",
+      "minutes": 18
+    },
+    {
+      "from": "START",
+      "to": "SIM01",
+      "status": "OK",
+      "minutes": 12
+    },
+    {
+      "from": "SIM00",
+      "to": "SIM01",
+      "status": "OK",
+      "minutes": 10
+    },
+    {
+      "from": "SIM01",
+      "to": "SIM00",
+      "status": "OK",
+      "minutes": 25
+    }
+  ]
+}

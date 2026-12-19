@@ -1,0 +1,16 @@
+.env
+.git
+.gitignore
+build/
+build-*/
+logs/
+du-lieu-di-chuyen/
+core/bin/*.exe
+core/data/*.sqlite3
+core/data/*.jsonl
+core/data/manual/
+__pycache__/
+*.pyc
+*.bat
+*.md
+*.csv

@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: smartroute-web
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: GATEWAY_HOST
+        value: 0.0.0.0
+      - key: SR_H2
+        value: "ON"
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.5-flash-lite
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: ANTHROPIC_MODEL
+        value: claude-haiku-5-5
+      - key: GOONG_API_KEY
+        sync: false
+      - key: GOONG_API_MAPTILES
+        sync: false
+      - key: TOMTOM_API_KEY
+        sync: false

@@ -1,0 +1,320 @@
+[
+  {
+    "id": "DEMO0",
+    "name": "Bếp Mộc",
+    "lat": 10.773,
+    "lng": 106.69,
+    "tags": [
+      "food",
+      "cafe",
+      "checkin"
+    ],
+    "rating": 5.0,
+    "visit_minutes": 30,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        480,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 70000,
+      "expected": 70000,
+      "max": 70000,
+      "source": "VERIFIED",
+      "checked_on": ""
+    }
+  },
+  {
+    "id": "DEMO1",
+    "name": "Vườn Nắng",
+    "lat": 10.774,
+    "lng": 106.696,
+    "tags": [
+      "food",
+      "cafe",
+      "checkin"
+    ],
+    "rating": 4.9,
+    "visit_minutes": 30,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        480,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 45000,
+      "expected": 45000,
+      "max": 45000,
+      "source": "VERIFIED",
+      "checked_on": ""
+    }
+  },
+  {
+    "id": "DEMO2",
+    "name": "Cà phê Bến Sông",
+    "lat": 10.775,
+    "lng": 106.702,
+    "tags": [
+      "food",
+      "cafe",
+      "checkin"
+    ],
+    "rating": 4.8,
+    "visit_minutes": 30,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        480,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 35000,
+      "expected": 35000,
+      "max": 35000,
+      "source": "VERIFIED",
+      "checked_on": ""
+    }
+  },
+  {
+    "id": "DEMO3",
+    "name": "Quán Lá",
+    "lat": 10.776,
+    "lng": 106.708,
+    "tags": [
+      "food",
+      "cafe",
+      "checkin"
+    ],
+    "rating": 4.7,
+    "visit_minutes": 30,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        480,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 55000,
+      "expected": 55000,
+      "max": 55000,
+      "source": "VERIFIED",
+      "checked_on": ""
+    }
+  },
+  {
+    "id": "DEMO4",
+    "name": "Bếp Xanh",
+    "lat": 10.777,
+    "lng": 106.692,
+    "tags": [
+      "food",
+      "cafe",
+      "checkin"
+    ],
+    "rating": 4.6,
+    "visit_minutes": 30,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        480,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 25000,
+      "expected": 25000,
+      "max": 25000,
+      "source": "VERIFIED",
+      "checked_on": ""
+    }
+  },
+  {
+    "id": "DEMO5",
+    "name": "Hiên Nhà",
+    "lat": 10.778,
+    "lng": 106.698,
+    "tags": [
+      "food",
+      "cafe",
+      "checkin"
+    ],
+    "rating": 4.5,
+    "visit_minutes": 30,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        480,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 18000,
+      "expected": 18000,
+      "max": 18000,
+      "source": "VERIFIED",
+      "checked_on": ""
+    }
+  },
+  {
+    "id": "DEMO6",
+    "name": "Góc Phố",
+    "lat": 10.779,
+    "lng": 106.704,
+    "tags": [
+      "food",
+      "cafe",
+      "checkin"
+    ],
+    "rating": 4.4,
+    "visit_minutes": 30,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        480,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 80000,
+      "expected": 80000,
+      "max": 80000,
+      "source": "VERIFIED",
+      "checked_on": ""
+    }
+  },
+  {
+    "id": "DEMO7",
+    "name": "Sân Gạch",
+    "lat": 10.78,
+    "lng": 106.71,
+    "tags": [
+      "food",
+      "cafe",
+      "checkin"
+    ],
+    "rating": 4.3,
+    "visit_minutes": 30,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        480,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 60000,
+      "expected": 60000,
+      "max": 60000,
+      "source": "VERIFIED",
+      "checked_on": ""
+    }
+  },
+  {
+    "id": "DEMO8",
+    "name": "Bếp Chay",
+    "lat": 10.781,
+    "lng": 106.694,
+    "tags": [
+      "food",
+      "cafe",
+      "checkin"
+    ],
+    "rating": 4.2,
+    "visit_minutes": 30,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        480,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 30000,
+      "expected": 30000,
+      "max": 30000,
+      "source": "VERIFIED",
+      "checked_on": ""
+    }
+  },
+  {
+    "id": "DEMO9",
+    "name": "Đồi Thông",
+    "lat": 10.782,
+    "lng": 106.7,
+    "tags": [
+      "food",
+      "cafe",
+      "checkin"
+    ],
+    "rating": 4.1,
+    "visit_minutes": 30,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        480,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 0,
+      "expected": 0,
+      "max": 0,
+      "source": "VERIFIED",
+      "checked_on": ""
+    }
+  },
+  {
+    "id": "DEMO10",
+    "name": "Vườn Mưa",
+    "lat": 10.783,
+    "lng": 106.706,
+    "tags": [
+      "food",
+      "cafe",
+      "checkin"
+    ],
+    "rating": 4.0,
+    "visit_minutes": 30,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        480,
+        1320
+      ]
+    ],
+    "price": null
+  },
+  {
+    "id": "DEMO11",
+    "name": "Hương Sen",
+    "lat": 10.784,
+    "lng": 106.69,
+    "tags": [
+      "food",
+      "cafe",
+      "checkin"
+    ],
+    "rating": 3.9,
+    "visit_minutes": 30,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        480,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 100000,
+      "expected": 100000,
+      "max": 100000,
+      "source": "VERIFIED",
+      "checked_on": ""
+    }
+  }
+]

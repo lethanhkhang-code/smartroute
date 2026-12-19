@@ -1,0 +1,21 @@
+{"status":"OK","version":"2.5"}
+{"status":"OK","size":3}
+{"status":"OK","place":{"id":"B","name":"Photo B","lat":10.781,"lng":106.701,"tags":["checkin"],"rating":4.3,"visit_minutes":20,"hours_source":"CURRENT","windows":[[480,1080]],"price":{"min":0,"expected":0,"max":0,"source":"VERIFIED","checked_on":"2026-12-15"}}}
+{"status":"OK","ids":["A","B"],"total":2}
+{"status":"OK","ids":["B","A"],"total":3}
+{"status":"OK"}
+{"status":"OK"}
+{"status":"OK","verdict":"OK","finish":730,"known_cost":100000,"unknown_count":0}
+{"status":"OK"}
+{"status":"OK","verdict":"CONFLICT","issues":["CLOSED"],"finish":null}
+{"status":"OK","ids":["C"],"total":1}
+{"status":"OK","ids":["C"],"total":1}
+{"status":"OK","pairs":[["B","C"]]}
+{"status":"OK"}
+{"status":"OK","ids":["C"]}
+{"status":"OK","ids":["C"]}
+{"status":"OK"}
+{"status":"OK","verdict":"OK","finish":720,"known_cost":120000,"unknown_count":0}
+{"status":"OK","changed":true}
+{"status":"OK","changed":true}
+{"status":"SAVED","draft_id":"D000001","revision":1}

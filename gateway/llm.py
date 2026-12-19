@@ -1,0 +1,316 @@
+"""N1 - Phân tích yêu cầu và diễn đạt kết quả bằng Gemini."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+import urllib.request
+import urllib.error
+from urllib.parse import quote
+from datetime import datetime
+from typing import Any
+
+from .schema import ALLOWED_TAGS, load_env
+
+SYSTEM_PARSE = f"""Ban la bo phan tich yeu cau lap lo trinh du lich va an uong.
+Hay tra ve DUNG MOT DOI TUONG JSON hop le (khong kem markdown) gom cac truong:
+- intent: "new" cho lich moi, "edit" khi thay doi lich cu hoac tra loi cau hoi, "repeat" khi chi yeu cau xem lai. Voi edit chi tra cac truong thay doi. Dung chuoi rong de xoa ten quan, mon hay khu vuc cu. Neu doi mon an, khong xoa cac hoat dong khac.
+- queries: object theo tag, gia tri la loai dia diem cu the bang tieng Viet, khong gom quan/huyen. VD entertainment: rap chieu phim, karaoke, bowling, bida; cafe: ca phe san vuon, rooftop, tra sua; food: buffet, lau, sushi, nuong; nature: cong vien, bo song; history: bao tang; checkin: pho di bo; culture: trien lam; shopping: cho dem. Viet co dau. Khong tu bia ten thuong hieu.
+- targets: object theo tag chua ten dia diem dich danh, vi du "phố đi bộ Nguyễn Huệ" => {{"checkin":"Phố đi bộ Nguyễn Huệ"}}. Giu day du ten rieng, khong rut gon thanh loai. Khong dien venue cho diem khong phai quan an neu co nhieu hoat dong.
+- areas: object theo tag, gia tri la ten quan/huyen rieng cua tung hoat dong neu duoc chi dinh, khong lay diem xuat phat lam dich. cinema_area chi dung khi xem phim.
+- replace_tags: mang cac tag can thay dia diem. keep_tags: mang cac tag muon giu co dinh. favorite_tags: cac so thich duoc nguoi dung yeu cau ghi nho trong phien. ask_time: true neu chi noi buoi (chieu nay, toi nay) thieu gio bat dau, false khi da ro.
+- Khi chua biet noi xuat phat, de start_label rong va hoi lai. Khong tu gan toa do. Khong tu chon hoat dong neu chi noi "di choi".
+- Tra sua, ca phe, sinh to va nuoc ep chi dung tag cafe va queries.cafe. Khong ghi do uong vao dish. Neu vua an vua uong thi dish chi ghi mon an.
+- dish: ten mon an cu the, co dau, sua loi chinh ta ("bánh tránh" -> "bánh tráng"), hoac chuoi rong. Khong dien "quan an" hay "ca phe" chung chung.
+- venue: ten rieng quan dich, khong kem mon va dia chi, hoac chuoi rong. area: duong/khu vuc cua quan dich, hoac chuoi rong. Khong lay dia chi dich lam diem xuat phat.
+- Vi du "ăn bánh tránh trộn quán tôm tít chỗ đình phong phú" => dish="bánh tráng trộn", venue="Tôm Tít", area="Đình Phong Phú", required_interests=["food"]. Khi tim quan gan diem xuat phat hay quan khac, xoa venue va area, cap nhat dish theo tin moi. Khi doi chu de xoa ca ba. Khi chi sua gio/ngan sach, giu yeu cau cu.
+- Neu chi tim mot quan/mon, min_stops=max_stops=1. "ngon" khong tu suy ra min_rating. Chi dat min_rating khi nguoi dung ghi ro so sao.
+- cinema_area: khu vuc rap phim theo dinh dang "Quận N". Neu dang sua lich cu, giu truong nay khi nguoi dung khong doi quan cua rap. Tra "" khi bo rap, bo gioi han quan hoac lap lich moi.
+- visit_order: thu tu cac tag bat buoc neu nguoi dung quy dinh thu tu. Khi chi sua ngan sach, gio hoac doi quan an, giu thu tu cu. Khi bo yeu cau ve thu tu hoac lap lich moi, tra [].
+- radius_explicit: true neu nguoi dung gioi han ban kinh bang so km, mac dinh false.
+- start_label: ten dia diem xuat phat (de rong neu chua biet)
+- departure_at: ISO-8601 co mui gio +07:00 (vi du "2026-12-18T09:00:00+07:00")
+- time_minutes: tong so phut di (so nguyen 15..1440, mac dinh 180)
+- budget: ngan sach VND (so nguyen >= 0, vi du "toi da 250k" -> 250000, mac dinh 300000)
+- budget_scope: "WHOLE_GROUP" hoac "PER_PERSON" (mac dinh "WHOLE_GROUP")
+- budget_mode: "FLEXIBLE" hoac "STRICT" (mac dinh "FLEXIBLE")
+- party_size: so nguoi (so nguyen >= 1, mac dinh 1)
+- min_stops: so diem dung toi thieu (mac dinh 1)
+- max_stops: so diem dung toi da 1..4 (vi du "toi da 4 diem" -> 4, KHONG nham voi budget)
+- min_rating: so thuc 0..5 hoac null
+- max_distance_km: ban kinh km (so thuc > 0, mac dinh 15.0)
+- policy: "BALANCED" | "COST" | "RATING" (mac dinh "BALANCED")
+- required_interests: mang cac tag bat buoc trong {ALLOWED_TAGS}
+- preferred_interests: mang cac tag uu tien trong {ALLOWED_TAGS} (khong trung required_interests)
+- Khi nguoi dung yeu cau A va B, dat ca hai vao required_interests. Chi dung preferred_interests khi noi ro la khong bat buoc.
+- meal_windows: mang rong [] hoac danh sach {{"meal":"LUNCH","tag":"food","start":660,"end":840}}
+- max_wait_minutes: so phut cho toi da (mac dinh 15)
+Neu co ngu canh yeu cau truoc do, chi cap nhat nhung truong nguoi dung yeu cau sua doi va giu nguyen cac truong con lai.
+"""
+
+SYSTEM_NARRATE = """Ban la tro ly lap lo trinh than thien.
+Hay dien dat ket qua JSON tu loi C++ thanh doan van xuoi tieng Viet ngan gon, de hieu (khong in JSON).
+Quy tac bat buoc:
+- Chi dung ten dia diem, chi phi, khoang gia, thoi gian di chuyen, thoi gian cho va nguon gia co trong JSON.
+- Khong tu bia them dia diem hay thay doi so lieu.
+- Neu status == "FALLBACK", giai thich ly do theo truong reason/message va goi y theo suggestion (hoac suggested_departure_at neu co).
+"""
+
+
+class GeminiUnavailable(RuntimeError):
+    """Gemini tu choi tam thoi sau khi da thu lai."""
+
+
+class LlmClient:
+    """Gemini REST API, không cần cài thêm SDK."""
+
+    def __init__(self, api_key: str | None = None, model: str | None = None, timeout: float = 30.0):
+        load_env()
+        self.api_key = api_key if api_key is not None else (
+            os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY", "")
+        )
+        self.model = (model or os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite").removeprefix("models/")
+        self.timeout = timeout
+        self.haiku_key = os.getenv("ANTHROPIC_API_KEY", "").strip()
+        self.haiku_model = os.getenv("ANTHROPIC_MODEL") or "claude-haiku-5-5"
+
+    def _call_haiku(self, system_prompt, user_prompt, json_mode):
+        if json_mode:
+            system_prompt += "\nReturn only a valid JSON object without Markdown."
+        payload = {
+            "model": self.haiku_model,
+            "max_tokens": 2048,
+            "system": system_prompt,
+            "messages": [{"role": "user", "content": user_prompt}],
+        }
+        request = urllib.request.Request(
+            "https://api.anthropic.com/v1/messages",
+            data=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json", "anthropic-version": "2023-06-01",
+                     "x-api-key": self.haiku_key},
+        )
+        with urllib.request.urlopen(request, timeout=min(20, self.timeout)) as response:
+            data = json.load(response)
+        text = "".join(part["text"] for part in data["content"] if part["type"] == "text").strip()
+        if not text or data.get("stop_reason") in ("max_tokens", "refusal"):
+            raise ValueError("Haiku chưa trả đủ dữ liệu.")
+        if json_mode and not isinstance(json.loads(text), dict):
+            raise ValueError("Haiku trả sai định dạng.")
+        return text
+
+    def _generate(self, system_prompt, user_prompt, json_mode):
+        try:
+            result = self._call_gemini(system_prompt, user_prompt, json_mode)
+            if json_mode and not isinstance(json.loads(result), dict):
+                raise ValueError("Gemini trả sai cấu trúc JSON.")
+            return result
+        except ValueError:
+            if not self.haiku_key or not json_mode:
+                raise
+        except RuntimeError as error:
+            # Chi chuyen dich vu khi loi tam thoi, khong bo qua loi quyen truy cap.
+            cause = error.__cause__
+            if isinstance(cause, urllib.error.HTTPError):
+                temporary = cause.code in (429, 500, 502, 503, 504)
+            else:
+                temporary = isinstance(cause, (urllib.error.URLError, TimeoutError))
+            if not self.haiku_key or not temporary:
+                raise
+        try:
+            return self._call_haiku(system_prompt, user_prompt, json_mode)
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            raise GeminiUnavailable("Cả Gemini và Haiku đều chưa phản hồi hợp lệ. Hãy thử lại sau.") from error
+
+
+    def retry_queries(self, message, choices):
+        if not self.haiku_key or not choices:
+            return {}
+        prompt = (
+            "Chọn một từ khóa cho mỗi nhóm trong danh sách choices để tìm lại địa điểm. "
+            "Chỉ dùng giá trị có trong danh sách. Trả JSON theo dạng {tag: keyword}."
+        )
+        try:
+            result = json.loads(self._call_haiku(prompt, json.dumps(
+                {"message":message,"choices":choices},ensure_ascii=False), True))
+        except (OSError, ValueError, KeyError, TypeError):
+            return {}
+        if not isinstance(result,dict):
+            return {}
+        return {tag:query for tag,query in result.items() if query in choices.get(tag,[])}
+
+    def _call_gemini(self, system_prompt: str, user_prompt: str, json_mode: bool) -> str:
+        if not self.api_key:
+            raise RuntimeError("Thiếu GEMINI_API_KEY. Hãy thêm khóa vào .env rồi khởi động lại Gateway.")
+        payload = {
+            "systemInstruction": {"parts": [{"text": system_prompt}]},
+            "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+        }
+        if json_mode:
+            payload["generationConfig"] = {"responseMimeType": "application/json"}
+        url = "https://generativelanguage.googleapis.com/v1beta/models/"
+        req = urllib.request.Request(
+            url + quote(self.model, safe="") + ":generateContent",
+            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+            headers={"Content-Type": "application/json", "x-goog-api-key": self.api_key},
+            method="POST",
+        )
+        retry_delays = (1,) if self.haiku_key else (1, 2)
+        deadline = time.monotonic() + min(40.0, self.timeout + sum(retry_delays))
+        if self.haiku_key:
+            deadline = min(deadline, time.monotonic() + 12)
+        for attempt in range(len(retry_delays) + 1):
+            try:
+                timeout = min(self.timeout, max(0.1, deadline - time.monotonic()))
+                with urllib.request.urlopen(req, timeout=timeout) as resp:
+                    data = json.load(resp)
+                break
+            except urllib.error.HTTPError as exc:
+                if exc.code == 503:
+                    if (attempt < len(retry_delays)
+                            and time.monotonic() + retry_delays[attempt] < deadline):
+                        exc.close()
+                        time.sleep(retry_delays[attempt])
+                        continue
+                    raise GeminiUnavailable(
+                        "Gemini tạm thời chưa sẵn sàng (503). SmartRoute đã thử kết nối lại. "
+                        "Bạn có thể thử sau hoặc chọn Lịch mẫu."
+                    ) from exc
+                hint = {403: "Kiểm tra quyền của khóa API.", 404: "Kiểm tra GEMINI_MODEL.",
+                        429: "Đã đạt giới hạn yêu cầu, vui lòng thử lại sau."}
+                raise RuntimeError(f"Gemini HTTP {exc.code}. " + hint.get(exc.code, "Kiểm tra cấu hình Gemini.")) from exc
+            except (urllib.error.URLError, TimeoutError) as exc:
+                raise RuntimeError("Không kết nối được Gemini. Vui lòng thử lại.") from exc
+        candidates = data.get("candidates") or []
+        parts = candidates[0].get("content", {}).get("parts", []) if candidates else []
+        text = "".join(part.get("text", "") for part in parts if not part.get("thought"))
+        if not text.strip():
+            raise RuntimeError("Gemini chưa trả kết quả. Hãy diễn đạt lại yêu cầu.")
+        return text
+
+    def parse_request(self, text: str, previous_request: dict[str, Any] | None = None) -> dict[str, Any]:
+        """Boc tach cau lenh tieng Viet sang schema chuan (ho tro sua yeu cau qua chat)."""
+        today = datetime.now().strftime("%Y-%m-%d")
+        ctx = ""
+        if previous_request:
+            context = {k:v for k,v in previous_request.items() if k not in ("start_place_id","start_lat","start_lng","replace_tags","intent")}
+            ctx = f"Yeu cau truoc do: {json.dumps(context, ensure_ascii=False)}\n"
+        raw = self._generate(
+            SYSTEM_PARSE,
+            f"Ngay hom nay la {today}.\n{ctx}Yeu cau moi cua nguoi dung: {text}",
+            json_mode=True,
+        )
+        parsed = json.loads(raw)
+        if not isinstance(parsed, dict):
+            raise ValueError("Gemini trả về sai định dạng yêu cầu.")
+
+        previous = previous_request or {}
+        intent = parsed.get("intent", "edit" if previous else "new")
+        if intent not in ("new","edit","repeat"):
+            intent = "new"
+        if previous and re.match(r"^(đổi|thay|giảm|tăng|giữ|bỏ|thêm|chuyển|doi|giam|tang|giu|bo|them|chuyen)\s",text.lower()):
+            intent = "edit"
+        changes = parsed
+        if intent == "edit" and previous:
+            parsed = dict(previous)
+            parsed.update(changes)
+            for field in ("queries","areas","targets"):
+                values = dict(previous.get(field) or {})
+                if isinstance(changes.get(field),dict):
+                    values.update(changes[field])
+                parsed[field] = values
+            if changes.get("departure_at") and "ask_time" not in changes:
+                parsed["ask_time"] = False
+            if changes.get("dish") and changes["dish"] != previous.get("dish"):
+                parsed["venue"] = changes.get("venue","")
+                parsed["queries"]["food"] = changes["dish"]
+        else:
+            previous = {}
+        def tags(value):
+            if not isinstance(value,list):
+                return []
+            return list(dict.fromkeys(t for t in value if isinstance(t,str) and t in ALLOWED_TAGS))
+
+        def mapping(field):
+            values = parsed.get(field)
+            if not isinstance(values,dict):
+                return {}
+            return {t:v.strip()[:90] for t,v in values.items() if t in ALLOWED_TAGS and isinstance(v,str) and v.strip()}
+
+        parsed["required_interests"] = tags(parsed.get("required_interests"))
+        parsed["preferred_interests"] = tags(parsed.get("preferred_interests"))
+        req_tags = [t for t in parsed.get("required_interests", []) if t in ALLOWED_TAGS]
+        pref_tags = [
+            t for t in parsed.get("preferred_interests", [])
+            if t in ALLOWED_TAGS and t not in req_tags
+        ]
+        policy = str(parsed.get("policy", "BALANCED")).upper()
+        if policy not in ("BALANCED", "COST", "RATING"):
+            policy = "BALANCED"
+
+        cinema_area = str(parsed.get("cinema_area", previous.get("cinema_area", "")) or "")
+        visit_order = parsed.get("visit_order", previous.get("visit_order", []))
+        if not isinstance(visit_order, list) or not all(isinstance(tag, str) for tag in visit_order):
+            visit_order = []
+        if len(visit_order) != len(req_tags) or set(visit_order) != set(req_tags):
+            visit_order = []
+        if "entertainment" not in req_tags:
+            cinema_area = ""
+
+        if "max_stops" not in changes and ("required_interests" in changes or not previous):
+            count = len(req_tags) + len(pref_tags)
+            if count:
+                parsed["max_stops"] = max(count, int(parsed.get("min_stops") or 1))
+        return {
+            "intent": intent,
+            "queries": mapping("queries"),
+            "areas": mapping("areas"),
+            "targets": mapping("targets"),
+            "replace_tags": tags(changes.get("replace_tags")),
+            "keep_tags": tags(parsed.get("keep_tags")),
+            "favorite_tags": tags(parsed.get("favorite_tags", (previous_request or {}).get("favorite_tags"))),
+            "ask_time": parsed.get("ask_time") is True,
+            "cinema_area": cinema_area,
+            "visit_order": visit_order,
+            "dish": str(parsed.get("dish") or "").strip(),
+            "venue": str(parsed.get("venue") or "").strip(),
+            "area": str(parsed.get("area") or "").strip(),
+            "radius_explicit": parsed.get("radius_explicit") is True,
+            "start_label": str(parsed.get("start_label") or "").strip(),
+            "departure_at": parsed.get("departure_at") or f"{today}T09:00:00+07:00",
+            "time_minutes": int(parsed.get("time_minutes") or 180),
+            "budget": int(parsed.get("budget") if parsed.get("budget") is not None else 250000),
+            "budget_scope": str(parsed.get("budget_scope") or "WHOLE_GROUP").upper(),
+            "budget_mode": str(parsed.get("budget_mode") or "FLEXIBLE").upper(),
+            "party_size": max(1, int(parsed.get("party_size") or 1)),
+            "min_stops": max(1, int(parsed.get("min_stops") or 1)),
+            "max_stops": min(4, max(1, int(parsed.get("max_stops") or 4))),
+            "min_rating": parsed.get("min_rating"),
+            "max_distance_km": float(parsed.get("max_distance_km") or 15.0) if parsed.get("radius_explicit") is True else 15.0,
+            "policy": policy,
+            "required_interests": req_tags,
+            "preferred_interests": pref_tags,
+            "meal_windows": parsed.get("meal_windows") or [],
+            "max_wait_minutes": int(parsed["max_wait_minutes"]) if parsed.get("max_wait_minutes") is not None else 15,
+        }
+
+    def narrate_result(self, user_text: str, core_result: dict[str, Any]) -> str:
+        """Dien dat ket qua JSON tu loi C++ thanh cau tra loi tieng Viet."""
+        try:
+            return self._generate(
+                SYSTEM_NARRATE,
+                f"Yeu cau: {user_text}\nKet qua tu loi C++: {json.dumps(core_result, ensure_ascii=False)}",
+                json_mode=False,
+            )
+        except Exception:
+            if core_result.get("status") == "OK":
+                stops = core_result.get("stops", [])
+                names = " -> ".join(s["name"] for s in stops)
+                return (
+                    f"Lộ trình gợi ý: {names}. "
+                    f"Tổng thời gian {core_result.get('total_min', 0)} phút, "
+                    f"chi phí dự kiến {core_result.get('total_cost', 0):,}đ."
+                )
+            return core_result.get("message") or "Không tìm được lộ trình phù hợp."
+

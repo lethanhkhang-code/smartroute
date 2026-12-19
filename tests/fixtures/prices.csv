@@ -1,0 +1,3 @@
+place_id,service,min,expected,max,source,checked_on
+SIM00,Demo,50000,50000,50000,VERIFIED,2026-12-14
+SIM01,Demo,0,0,0,VERIFIED,2026-12-14

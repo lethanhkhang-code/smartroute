@@ -1,0 +1,602 @@
+[
+  {
+    "id": "SIM00",
+    "name": "Quán mẫu 0",
+    "tags": [
+      "food"
+    ],
+    "rating": 4.5,
+    "lat": 10.7772,
+    "lng": 106.6953,
+    "visit_minutes": 40,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        600,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 50000,
+      "expected": 50000,
+      "max": 50000,
+      "source": "VERIFIED",
+      "checked_on": "2026-12-14"
+    }
+  },
+  {
+    "id": "SIM01",
+    "name": "Góc ảnh mẫu 1",
+    "tags": [
+      "checkin"
+    ],
+    "rating": 4.5,
+    "lat": 10.7775,
+    "lng": 106.6953,
+    "visit_minutes": 20,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        600,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 0,
+      "expected": 0,
+      "max": 0,
+      "source": "VERIFIED",
+      "checked_on": "2026-12-14"
+    }
+  },
+  {
+    "id": "SIM02",
+    "name": "Quán mẫu 2",
+    "tags": [
+      "food"
+    ],
+    "rating": 4.5,
+    "lat": 10.7778,
+    "lng": 106.6953,
+    "visit_minutes": 40,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        600,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 50000,
+      "expected": 50000,
+      "max": 50000,
+      "source": "VERIFIED",
+      "checked_on": "2026-12-14"
+    }
+  },
+  {
+    "id": "SIM03",
+    "name": "Góc ảnh mẫu 3",
+    "tags": [
+      "checkin"
+    ],
+    "rating": 4.5,
+    "lat": 10.7781,
+    "lng": 106.6953,
+    "visit_minutes": 20,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        600,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 0,
+      "expected": 0,
+      "max": 0,
+      "source": "VERIFIED",
+      "checked_on": "2026-12-14"
+    }
+  },
+  {
+    "id": "SIM04",
+    "name": "Quán mẫu 4",
+    "tags": [
+      "food"
+    ],
+    "rating": 4.5,
+    "lat": 10.7784,
+    "lng": 106.6953,
+    "visit_minutes": 40,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        600,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 50000,
+      "expected": 50000,
+      "max": 50000,
+      "source": "VERIFIED",
+      "checked_on": "2026-12-14"
+    }
+  },
+  {
+    "id": "SIM05",
+    "name": "Góc ảnh mẫu 5",
+    "tags": [
+      "checkin"
+    ],
+    "rating": 4.5,
+    "lat": 10.7787,
+    "lng": 106.6953,
+    "visit_minutes": 20,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        600,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 0,
+      "expected": 0,
+      "max": 0,
+      "source": "VERIFIED",
+      "checked_on": "2026-12-14"
+    }
+  },
+  {
+    "id": "SIM06",
+    "name": "Quán mẫu 6",
+    "tags": [
+      "food"
+    ],
+    "rating": 4.5,
+    "lat": 10.779,
+    "lng": 106.6953,
+    "visit_minutes": 40,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        600,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 50000,
+      "expected": 50000,
+      "max": 50000,
+      "source": "VERIFIED",
+      "checked_on": "2026-12-14"
+    }
+  },
+  {
+    "id": "SIM07",
+    "name": "Góc ảnh mẫu 7",
+    "tags": [
+      "checkin"
+    ],
+    "rating": 4.5,
+    "lat": 10.7793,
+    "lng": 106.6953,
+    "visit_minutes": 20,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        600,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 0,
+      "expected": 0,
+      "max": 0,
+      "source": "VERIFIED",
+      "checked_on": "2026-12-14"
+    }
+  },
+  {
+    "id": "SIM08",
+    "name": "Quán mẫu 8",
+    "tags": [
+      "food"
+    ],
+    "rating": 4.5,
+    "lat": 10.7796,
+    "lng": 106.6953,
+    "visit_minutes": 40,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        600,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 50000,
+      "expected": 50000,
+      "max": 50000,
+      "source": "VERIFIED",
+      "checked_on": "2026-12-14"
+    }
+  },
+  {
+    "id": "SIM09",
+    "name": "Góc ảnh mẫu 9",
+    "tags": [
+      "checkin"
+    ],
+    "rating": 4.5,
+    "lat": 10.7799,
+    "lng": 106.6953,
+    "visit_minutes": 20,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        600,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 0,
+      "expected": 0,
+      "max": 0,
+      "source": "VERIFIED",
+      "checked_on": "2026-12-14"
+    }
+  },
+  {
+    "id": "SIM10",
+    "name": "Quán mẫu 10",
+    "tags": [
+      "food"
+    ],
+    "rating": 4.5,
+    "lat": 10.7802,
+    "lng": 106.6953,
+    "visit_minutes": 40,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        600,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 50000,
+      "expected": 50000,
+      "max": 50000,
+      "source": "VERIFIED",
+      "checked_on": "2026-12-14"
+    }
+  },
+  {
+    "id": "SIM11",
+    "name": "Góc ảnh mẫu 11",
+    "tags": [
+      "checkin"
+    ],
+    "rating": 4.5,
+    "lat": 10.7805,
+    "lng": 106.6953,
+    "visit_minutes": 20,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        600,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 0,
+      "expected": 0,
+      "max": 0,
+      "source": "VERIFIED",
+      "checked_on": "2026-12-14"
+    }
+  },
+  {
+    "id": "SIM12",
+    "name": "Quán mẫu 12",
+    "tags": [
+      "food"
+    ],
+    "rating": 4.5,
+    "lat": 10.7808,
+    "lng": 106.6953,
+    "visit_minutes": 40,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        600,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 50000,
+      "expected": 50000,
+      "max": 50000,
+      "source": "VERIFIED",
+      "checked_on": "2026-12-14"
+    }
+  },
+  {
+    "id": "SIM13",
+    "name": "Góc ảnh mẫu 13",
+    "tags": [
+      "checkin"
+    ],
+    "rating": 4.5,
+    "lat": 10.7811,
+    "lng": 106.6953,
+    "visit_minutes": 20,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        600,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 0,
+      "expected": 0,
+      "max": 0,
+      "source": "VERIFIED",
+      "checked_on": "2026-12-14"
+    }
+  },
+  {
+    "id": "SIM14",
+    "name": "Quán mẫu 14",
+    "tags": [
+      "food"
+    ],
+    "rating": 4.5,
+    "lat": 10.7814,
+    "lng": 106.6953,
+    "visit_minutes": 40,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        600,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 50000,
+      "expected": 50000,
+      "max": 50000,
+      "source": "VERIFIED",
+      "checked_on": "2026-12-14"
+    }
+  },
+  {
+    "id": "SIM15",
+    "name": "Góc ảnh mẫu 15",
+    "tags": [
+      "checkin"
+    ],
+    "rating": 4.5,
+    "lat": 10.7817,
+    "lng": 106.6953,
+    "visit_minutes": 20,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        600,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 0,
+      "expected": 0,
+      "max": 0,
+      "source": "VERIFIED",
+      "checked_on": "2026-12-14"
+    }
+  },
+  {
+    "id": "SIM16",
+    "name": "Quán mẫu 16",
+    "tags": [
+      "food"
+    ],
+    "rating": 4.5,
+    "lat": 10.782,
+    "lng": 106.6953,
+    "visit_minutes": 40,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        600,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 50000,
+      "expected": 50000,
+      "max": 50000,
+      "source": "VERIFIED",
+      "checked_on": "2026-12-14"
+    }
+  },
+  {
+    "id": "SIM17",
+    "name": "Góc ảnh mẫu 17",
+    "tags": [
+      "checkin"
+    ],
+    "rating": 4.5,
+    "lat": 10.7823,
+    "lng": 106.6953,
+    "visit_minutes": 20,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        600,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 0,
+      "expected": 0,
+      "max": 0,
+      "source": "VERIFIED",
+      "checked_on": "2026-12-14"
+    }
+  },
+  {
+    "id": "SIM18",
+    "name": "Quán mẫu 18",
+    "tags": [
+      "food"
+    ],
+    "rating": 4.5,
+    "lat": 10.7826,
+    "lng": 106.6953,
+    "visit_minutes": 40,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        600,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 50000,
+      "expected": 50000,
+      "max": 50000,
+      "source": "VERIFIED",
+      "checked_on": "2026-12-14"
+    }
+  },
+  {
+    "id": "SIM19",
+    "name": "Góc ảnh mẫu 19",
+    "tags": [
+      "checkin"
+    ],
+    "rating": 4.5,
+    "lat": 10.7829,
+    "lng": 106.6953,
+    "visit_minutes": 20,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        600,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 0,
+      "expected": 0,
+      "max": 0,
+      "source": "VERIFIED",
+      "checked_on": "2026-12-14"
+    }
+  },
+  {
+    "id": "SIM20",
+    "name": "Quán mẫu 20",
+    "tags": [
+      "food"
+    ],
+    "rating": 4.5,
+    "lat": 10.7832,
+    "lng": 106.6953,
+    "visit_minutes": 40,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        600,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 50000,
+      "expected": 50000,
+      "max": 50000,
+      "source": "VERIFIED",
+      "checked_on": "2026-12-14"
+    }
+  },
+  {
+    "id": "SIM21",
+    "name": "Góc ảnh mẫu 21",
+    "tags": [
+      "checkin"
+    ],
+    "rating": 4.5,
+    "lat": 10.7835,
+    "lng": 106.6953,
+    "visit_minutes": 20,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        600,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 0,
+      "expected": 0,
+      "max": 0,
+      "source": "VERIFIED",
+      "checked_on": "2026-12-14"
+    }
+  },
+  {
+    "id": "SIM22",
+    "name": "Quán mẫu 22",
+    "tags": [
+      "food"
+    ],
+    "rating": 4.5,
+    "lat": 10.7838,
+    "lng": 106.6953,
+    "visit_minutes": 40,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        600,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 50000,
+      "expected": 50000,
+      "max": 50000,
+      "source": "VERIFIED",
+      "checked_on": "2026-12-14"
+    }
+  },
+  {
+    "id": "SIM23",
+    "name": "Góc ảnh mẫu 23",
+    "tags": [
+      "checkin"
+    ],
+    "rating": 4.5,
+    "lat": 10.7841,
+    "lng": 106.6953,
+    "visit_minutes": 20,
+    "hours_source": "CURRENT",
+    "windows": [
+      [
+        600,
+        1320
+      ]
+    ],
+    "price": {
+      "min": 0,
+      "expected": 0,
+      "max": 0,
+      "source": "VERIFIED",
+      "checked_on": "2026-12-14"
+    }
+  }
+]

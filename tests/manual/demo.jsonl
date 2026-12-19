@@ -1,0 +1,21 @@
+{"op":"health"}
+{"op":"catalog.import","date":"2026-12-20","places":[{"id":"A","name":"Food A","lat":10.772,"lng":106.698,"tags":["food"],"rating":4.5,"visit_minutes":40,"hours_source":"CURRENT","windows":[[660,735]],"price":{"min":50000,"expected":50000,"max":50000,"source":"VERIFIED","checked_on":"2026-12-15"}},{"id":"B","name":"Photo B","lat":10.781,"lng":106.701,"tags":["checkin"],"rating":4.3,"visit_minutes":20,"hours_source":"CURRENT","windows":[[480,1080]],"price":{"min":0,"expected":0,"max":0,"source":"VERIFIED","checked_on":"2026-12-15"}},{"id":"C","name":"Food C","lat":10.785,"lng":106.72,"tags":["food"],"rating":4,"visit_minutes":40,"hours_source":"CURRENT","windows":[[600,840]],"price":{"min":60000,"expected":60000,"max":60000,"source":"USER_ESTIMATE","checked_on":""}}],"confirmed":true}
+{"op":"place.get","id":"B"}
+{"op":"place.range","bounds":[10.772,106.698,10.785,106.71]}
+{"op":"place.top","bounds":[10.77,106.69,10.79,106.73],"rank":"PRICE_ASC","k":2}
+{"op":"draft.create","trip":{"title":"Demo","date":"2026-12-20","start_label":"Campus","start_lat":10.77,"start_lng":106.69,"transport":"WALK","departure":640,"deadline":820,"max_wait_minutes":15,"party_size":2,"budget":250000},"stops":[{"id":"A","visit_minutes":40,"estimate":null,"meal":""},{"id":"B","visit_minutes":20,"estimate":null,"meal":""}]}
+{"op":"legs.load","legs":[{"from":"START","to":"A","minutes":18,"status":"OK"},{"from":"START","to":"B","minutes":12,"status":"OK"},{"from":"A","to":"B","minutes":10,"status":"OK"},{"from":"B","to":"A","minutes":25,"status":"OK"}]}
+{"op":"check"}
+{"op":"edit","action":"MOVE","index":0,"to":1}
+{"op":"check"}
+{"op":"place.range","bounds":[10.77,106.69,10.79,106.73],"tag":"food","page":1,"exclude_selected":true}
+{"op":"place.top","bounds":[10.77,106.69,10.79,106.73],"rank":"RATING_DESC","k":10,"tag":"food","exclude_selected":true}
+{"op":"legs.missing","pairs":[["B","C"]]}
+{"op":"legs.upsert","legs":[{"from":"B","to":"C","minutes":8,"status":"OK"}]}
+{"op":"alternatives","index":1,"bounds":[10.77,106.69,10.79,106.73],"tag":"food","order":"PRICE_ASC","page":1}
+{"op":"alternatives","index":1,"mode":"TOP","bounds":[10.77,106.69,10.79,106.73],"tag":"food","rank":"RATING_DESC","k":10,"order":"TRAVEL_ASC"}
+{"op":"edit","action":"REPLACE","index":1,"stop":{"id":"C","visit_minutes":40,"estimate":null,"meal":""}}
+{"op":"check"}
+{"op":"undo"}
+{"op":"redo"}
+{"op":"draft.save","revision":0,"confirmed":true}
