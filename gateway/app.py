@@ -337,6 +337,22 @@ class SmartRouteGateway:
                 if tag != "food" and set(search_words(req["venue"])).issubset(search_words(name)):
                     req["venue"] = ""
                     break
+        # Khong ghe lai chinh diem xuat phat neu AI lỡ dua start_label vao targets.
+        start_words = set(search_words(req.get("start_label", "")))
+        if start_words and req.get("targets"):
+            dup_tags = []
+            for tag, tname in list(req["targets"].items()):
+                tw = set(search_words(tname))
+                if len(tw) >= 2 and (tw <= start_words or start_words <= tw):
+                    if not re.search(rf"\b(?:ghe|tham quan|den|toi|ra)\s+{re.escape(' '.join(search_words(tname)))}\b", words):
+                        dup_tags.append(tag)
+            for tag in dup_tags:
+                req["targets"].pop(tag, None)
+                if len(req.get("required_interests", [])) > 1:
+                    req["required_interests"] = [t for t in req["required_interests"] if t != tag]
+                    req["visit_order"] = [t for t in req.get("visit_order", []) if t != tag]
+                    req["min_stops"] = min(req["min_stops"], max(1, len(req["required_interests"])))
+                    req["max_stops"] = max(req["min_stops"], min(req["max_stops"], len(req["required_interests"])))
         # Hai goi y co san tren giao dien deu yeu cau du ca hai loai diem.
         tags = data.get("required_interests")
         if tags in (["cafe", "checkin"], ["food", "culture"]):
@@ -441,6 +457,8 @@ class SmartRouteGateway:
         travel_minutes = data.get("travel_minutes")
 
         radius = req["max_distance_km"]
+        if vehicle == "walk" and not req.get("radius_explicit"):
+            radius = min(radius, 3.0)
         places_from_maps = places is None
         excluded_ids = data.get("exclude_ids") or []
         locked = {}

@@ -39,7 +39,10 @@ GOONG_BASE = "https://rsapi.goong.io"
 # Pham vi TP. Ho Chi Minh (bao gom TP. Thu Duc va cac huyen ngoai thanh).
 HCMC_CENTER = (10.7769, 106.7009)
 HCMC_BOUNDS = (10.35, 106.35, 11.16, 107.03)  # south, west, north, east
-_GENERIC_POI_NAMES = {"quan an", "nha hang", "com", "quan com", "ca phe", "quan ca phe", "cafe", "tra sua"}
+_GENERIC_POI_NAMES = {
+    "quan an", "nha hang", "com", "quan com", "ca phe", "quan ca phe",
+    "tiem ca phe", "cafe", "tra sua", "quan tra sua", "quan nuoc", "quan nhau",
+}
 
 
 def in_hcmc(lat: float, lng: float) -> bool:
@@ -178,6 +181,28 @@ HCMC_LANDMARKS = [
             "lat": 10.76742,
             "lng": 106.69374,
             "types": ["tourist_attraction"],
+        },
+    ),
+    (
+        ("ga quoc noi san bay tan son nhat", "nha ga quoc noi tan son nhat", "ga quoc noi tan son nhat"),
+        {
+            "place_id": "hcmc:tsn_domestic",
+            "name": "Ga Quốc Nội Sân Bay Tân Sơn Nhất",
+            "address": "Trường Sơn, Phường 2, Tân Bình, Hồ Chí Minh",
+            "lat": 10.81340,
+            "lng": 106.66340,
+            "types": ["airport", "airport_terminal"],
+        },
+    ),
+    (
+        ("ga quoc te san bay tan son nhat", "nha ga quoc te tan son nhat", "san bay tan son nhat"),
+        {
+            "place_id": "hcmc:tsn_international",
+            "name": "Ga Quốc Tế Sân Bay Tân Sơn Nhất",
+            "address": "Trường Sơn, Phường 2, Tân Bình, Hồ Chí Minh",
+            "lat": 10.81650,
+            "lng": 106.66450,
+            "types": ["airport", "airport_terminal"],
         },
     ),
 ]
