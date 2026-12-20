@@ -56,6 +56,8 @@ void updateTravel(const Trip& before, const Trip& after, LoadedLegs& legs) {
     if (before.transport!=after.transport || before.date!=after.date || before.departure!=after.departure)
         legs.clear();
     else if (before.start!=after.start) legs.invalidate(kStartId);
+    if (bool(before.destination)!=bool(after.destination) ||
+        (before.destination && after.destination && *before.destination!=*after.destination)) legs.invalidate("END");
 }
 
 Place parsePlace(const J& p) {
@@ -94,14 +96,21 @@ J placeJson(const Place& p) {
 }
 
 Trip trip(const J& t) {
-    return {t.at("title"),t.at("date"),t.at("start_label"),t.at("transport"),
+    Trip result{t.at("title"),t.at("date"),t.at("start_label"),t.at("transport"),
         Coordinates(t.at("start_lat"),t.at("start_lng")),t.at("departure"),t.at("deadline"),
         t.value("max_wait_minutes",15),t.value("party_size",1),
-        optionalValue<Money>(t.value("budget",J(nullptr)))};
+        optionalValue<Money>(t.value("budget",J(nullptr))),t.value("note","")};
+    if (t.contains("destination") && !t.at("destination").is_null()) {
+        const auto& end=t.at("destination");
+        if (!end.at("lat").is_number() || !end.at("lng").is_number()) throw InvalidInput("destination coordinate");
+        result.destination=Coordinates(end.at("lat"),end.at("lng"));
+        result.destinationLabel=end.at("label").get<std::string>();
+    }
+    return result;
 }
 
 Stop stop(const J& s) {
-    return {s.at("id"),s.at("visit_minutes"),optionalValue<Money>(s.value("estimate",J(nullptr))),s.value("meal","")};
+    return {s.at("id"),s.at("visit_minutes"),optionalValue<Money>(s.value("estimate",J(nullptr))),s.value("meal",""),s.value("note","")};
 }
 
 std::vector<LegInput> parseLegs(const J& input) {
@@ -143,10 +152,13 @@ J draftJson(const Draft& d, const IPlaces& view) {
         {"start_lat",t.start.lat()},{"start_lng",t.start.lng()},{"transport",t.transport},
         {"departure",t.departure},{"deadline",t.deadline},{"party_size",t.people},
         {"budget",storage::pack(t.budget)},{"max_wait_minutes",t.maxWait}};
+    if (!t.note.empty()) trip["note"]=t.note;
+    if (t.destination) trip["destination"]={{"label",t.destinationLabel},{"lat",t.destination->lat()},{"lng",t.destination->lng()}};
     J stops=J::array();
     for (std::size_t i=0;i<d.count;++i) {
         const Stop& s=d.stops[i];
         J row={{"id",s.id},{"visit_minutes",s.visit},{"estimate",storage::pack(s.estimate)},{"meal",s.meal}};
+        if (!s.note.empty()) row["note"]=s.note;
         const Place* p=view.find(s.id);
         if(p) row["place"]=placeJson(*p);
         stops.push_back(row);
@@ -289,6 +301,16 @@ std::string Session::handle(const std::string& line) {
                     if (next.draft.count==kCapacity) throw InvalidInput("too many stops");
                     next.draft.stops[next.draft.count++]=stop(s);
                 }
+                if (op=="draft.create" && q.contains("places")) {
+                    for (const auto& p:q.at("places")) {
+                        if (next.savedPlaces.size()>=kCapacity) throw InvalidInput("place count");
+                        Place item=parsePlace(p);
+                        for (const Place& old:next.savedPlaces)
+                            if (old.id()==item.id()) throw InvalidInput("duplicate place");
+                        if (catalog_.find(item.id()) || catalog_.retired(item.id())) throw InvalidInput("ID_CONFLICT");
+                        next.savedPlaces.push_back(std::move(item));
+                    }
+                }
                 if (op=="draft.import") {
                     if (!confirmed) throw InvalidInput("confirmation required");
                     for (const auto& p:q.at("places")) next.savedPlaces.push_back(parsePlace(p));
@@ -321,10 +343,12 @@ std::string Session::handle(const std::string& line) {
                 for (const J& row:meta["manual_legs"]) {
                     const Place* from=candidate.find(row.at("from"));
                     const Place* to=candidate.find(row.at("to"));
-                    if (!to || (!from && row.at("from")!=kStartId)) continue;
+                    const bool isEnd=row.at("to")=="END" && bool(next.draft.trip.destination);
+                    if ((!to && !isEnd) || (!from && row.at("from")!=kStartId)) continue;
                     Coordinates start=from ? from->pos() : next.draft.trip.start;
+                    Coordinates end=isEnd ? *next.draft.trip.destination : to->pos();
                     if (start!=Coordinates(row.at("a"),row.at("b")) ||
-                        to->pos()!=Coordinates(row.at("c"),row.at("d"))) continue;
+                        end!=Coordinates(row.at("c"),row.at("d"))) continue;
                     validateFields(row);
                     restored.upsert(parseLegs(J::array({row})));
                 }
@@ -433,6 +457,7 @@ std::string Session::handle(const std::string& line) {
                 e.stop=stop(q.at("stop"));
                 if (!view.find(e.stop.id)) throw InvalidInput("unknown place");
             } else if (action=="SET_VISIT") {e.action=Action::SetVisit; e.stop.visit=q.at("visit_minutes");}
+            else if (action=="SET_NOTE") {e.action=Action::SetNote; e.stop.note=q.at("note");}
             else if (action=="SET_PRICE") {e.action=Action::SetPrice; e.stop.estimate=optionalValue<Money>(q.at("estimate"));}
             else if (action=="SET_TRIP") {e.action=Action::SetTrip; e.trip=trip(q.at("trip"));}
             else throw InvalidInput("action");
@@ -484,6 +509,14 @@ std::string Session::handle(const std::string& line) {
                 }
                 if (point) pos=point->pos();
                 previous=id;
+            }
+            if (draft->trip.destination) {
+                const Travel t=simulated_?legs_.get(previous,"END"):entered_.get(previous,"END");
+                if (t.ok() && (previous==kStartId || view.find(previous))) {
+                    const auto& end=*draft->trip.destination;
+                    meta["manual_legs"].push_back({{"from",previous},{"to","END"},{"status","OK"},
+                        {"minutes",t.minutes()},{"a",pos.lat()},{"b",pos.lng()},{"c",end.lat()},{"d",end.lng()}});
+                }
             }
             if (!meta.empty()) snap.origin=meta.dump();
             if (snap.revision!=revision_ && (revision_==0 || snap.revision!=revision_-1))

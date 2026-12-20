@@ -57,7 +57,7 @@ public:
     // Khởi tạo Planner; times và policy phải sống lâu hơn đối tượng Planner.
     Planner(const ITravelTimeProvider& times, const ScoringPolicy& policy, SearchLimits limits = {});
 
-    // Lập lịch từ danh sách ứng viên (<= 15 -> InvalidInput; quá giới hạn -> SearchInterrupted).
+    // Lập lịch tối đa 50 ứng viên; vượt số ứng viên -> InvalidInput, vượt tài nguyên -> SearchInterrupted.
     // Luồng: filterCandidates -> q -> greedy -> quay lui (undoLast, cắt nhánh an toàn) -> Ok hoặc chẩn đoán (<= 6 lượt).
     PlanOutcome plan(const Request& r, const std::vector<const Place*>& candidates) const;
 

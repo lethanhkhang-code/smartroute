@@ -3,7 +3,7 @@
 #include "sr/manual/Stack.h"
 #include "sr/manual/Types.h"
 namespace sr::manual {
-enum class Action { Add, Remove, Move, Replace, SetVisit, SetPrice, SetTrip };
+enum class Action { Add, Remove, Move, Replace, SetVisit, SetPrice, SetTrip, SetNote };
 struct Edit { Action action; std::size_t index=0, to=0; Stop stop; Trip trip; };
 class ItineraryEditor {
     Draft draft_;

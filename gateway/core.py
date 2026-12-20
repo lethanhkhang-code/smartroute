@@ -13,6 +13,7 @@ import os
 import subprocess
 import unicodedata
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 from .schema import ROOT_N1, normalize_request, to_utc
@@ -33,6 +34,8 @@ def find_core_exe() -> str:
         return os.environ["CORE_EXE"]
     suffix = ".exe" if os.name == "nt" else ""
     options = [
+        ROOT_N1 / "build-destination" / ("smartroute" + suffix),
+        ROOT_N1 / "build-ui-restore" / ("smartroute" + suffix),
         ROOT_N1 / "core" / "bin" / ("smartroute" + suffix),
         ROOT_N1 / "build" / ("smartroute" + suffix),
     ]
@@ -73,7 +76,7 @@ def build_save_payload(plan_ok: dict[str, Any], request: dict[str, Any]) -> dict
     req = normalize_request(request)
     if req["party_size"] != plan_ok["party_size"] or req["departure_at"] != plan_ok["departure_at"]:
         raise ValueError("Request va ket qua lo trinh khong khop")
-    return {
+    payload = {
         "v": 1,
         "vehicle": req.get("vehicle", "bike"),
         "departure_utc": to_utc(req["departure_at"]),
@@ -94,6 +97,11 @@ def build_save_payload(plan_ok: dict[str, Any], request: dict[str, Any]) -> dict
         "total_cost": plan_ok["total_cost"],
         "budget_used": plan_ok["budget_used"],
     }
+    if plan_ok.get("destination"):
+        end=plan_ok["destination"]
+        payload["destination"]={"label":end["name"],"lat_e6":round(end["lat"]*1000000),"lng_e6":round(end["lng"]*1000000),
+                                "travel_minutes":end["travel_minutes"],"arrival":end["arrival"]}
+    return payload
 
 
 def _run_subprocess(args: list[str], stdin_obj: dict[str, Any], timeout: float) -> CoreResult:

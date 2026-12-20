@@ -44,15 +44,21 @@
         <label class="wide">Tên chuyến đi<input name="title" maxlength="150" required placeholder="Một ngày ở Sài Gòn"></label>
         <label>Ngày đi<input type="date" name="date" required></label>
         <label>Phương tiện<select name="transport"><option value="MOTORBIKE">Xe máy</option><option value="WALK">Đi bộ</option><option value="CAR">Ô tô</option></select></label>
-        <label class="wide">Điểm xuất phát<input name="start_label" required value="Chợ Bến Thành"></label>
+        <label class="wide">Điểm xuất phát<input name="start_label" required value="Chợ Bến Thành" autocomplete="off" aria-controls="manual-suggestions"><div id="manual-suggestions" hidden aria-live="polite"></div></label>
+        <p class="wide" id="manual-origin-help" role="status">Nhập tên để tìm hoặc bấm bản đồ để chọn điểm xuất phát. Có thể nhập tọa độ khi ngoại tuyến.</p>
         <label>Vĩ độ<input name="start_lat" type="number" step="any" min="-90" max="90" required value="10.772"></label>
         <label>Kinh độ<input name="start_lng" type="number" step="any" min="-180" max="180" required value="106.698"></label>
+        <label class="wide">Điểm đến cuối chuyến (không bắt buộc)<input name="end_label" maxlength="240" placeholder="Tìm điểm đến…" autocomplete="off" aria-controls="manual-destination-suggestions"><div id="manual-destination-suggestions" hidden aria-live="polite"></div></label>
+        <div class="wide bar"><button type="button" id="pick-manual-destination">Chọn điểm đến trên bản đồ</button><button type="button" id="clear-manual-destination">Bỏ điểm đến</button></div>
+        <details class="wide"><summary>Tọa độ điểm đến</summary><label>Vĩ độ<input name="end_lat" type="number" step="any" min="-90" max="90"></label><label>Kinh độ<input name="end_lng" type="number" step="any" min="-180" max="180"></label></details>
         <label>Khởi hành<input name="departure" type="time" required value="09:00"></label>
         <label>Kết thúc<input name="deadline" type="time" required value="18:00"></label>
         <label>Số người<input name="party_size" type="number" min="1" required value="1"></label>
         <label>Chờ tối đa (phút)<input name="max_wait_minutes" type="number" min="0" required value="15"></label>
         <label class="wide">Ngân sách cả nhóm (đ)<input type="number" name="budget" min="0" placeholder="Không giới hạn"></label>
         <label class="wide" id="demo-label"><span><input type="checkbox" name="demo"> Dùng danh mục và thời gian mô phỏng</span></label>
+        <section id="trip-builder" class="wide"></section>
+        <label class="wide">Ghi chú chuyến đi<textarea name="note" maxlength="2000" rows="3" placeholder="Lưu ý, vật dụng cần mang, người liên hệ..."></textarea></label>
         <button id="create" class="primary wide">Tạo lịch trình</button>
         <button type="button" class="wide" id="cancel-trip">Hủy</button>
       </form>
@@ -61,6 +67,7 @@
       <div id="summary"></div>
       <div class="bar"><button id="edit-trip">Sửa chuyến</button><button id="undo">Hoàn tác</button><button id="redo">Làm lại</button></div>
       <div id="sequence"></div>
+      <section id="itinerary-directions" class="builder-guidance" aria-live="polite"></section>
       <div class="bar"><button id="add">+ Thêm điểm</button><button id="verify">Kiểm tra</button><button class="primary" id="save">Lưu lịch</button></div>
       <button id="manage-catalog">Quản lý danh mục</button>
       <button id="close-trip">Đóng lịch</button>
@@ -84,6 +91,13 @@
           <option value="walk">Đi bộ</option>
         </select>
         <div class="hidden" id="suggestions" aria-live="polite"></div>
+      </div>
+      <div class="destination-picker">
+        <label for="destination-input">Điểm đến cuối chuyến (không bắt buộc)</label>
+        <input id="destination-input" type="search" maxlength="240" placeholder="Tìm điểm đến…" autocomplete="off" aria-controls="destination-suggestions">
+        <div id="destination-suggestions" hidden aria-live="polite"></div>
+        <div class="bar"><button type="button" id="pick-destination">Chọn trên bản đồ</button><button type="button" id="clear-destination">Bỏ điểm đến</button></div>
+        <small id="destination-status" role="status">Áp dụng cho yêu cầu gợi ý tiếp theo.</small>
       </div>
       <div id="chat-box" class="chat-box" role="log">
         <section class="intro">
@@ -157,7 +171,7 @@
           <label id="by-time"><input type="checkbox" id="travel-order"> Thời gian đến trong danh sách đề xuất</label>
           <button class="primary">Tìm kiếm</button>
         </form>
-        <div class="bar"><button id="new-place">+ Nhập địa điểm</button><button id="favorites">Đã đánh dấu</button><button id="online">Tra địa điểm</button></div>
+        <div class="bar"><button id="new-place">+ Nhập địa điểm</button><button id="favorites">Đã đánh dấu</button><button id="pin-itinerary">Ghim trên bản đồ</button><button id="online">Tra địa điểm</button></div>
         <div id="matches"></div>
       </section>
       <section id="browse">
@@ -173,7 +187,7 @@
         </div>
       </section>
       <div id="traffic-panel" class="hidden">
-        <button id="traffic" type="button" aria-pressed="false" aria-controls="traffic-legend">Giao thông</button>
+        <button id="traffic" type="button" aria-pressed="false" aria-controls="traffic-legend">Giao thông trên tuyến</button>
         <div id="traffic-legend" class="hidden">
           <span>Thoáng</span><span>Chậm</span><span>Đông</span><span>Ùn tắc</span>
           <small>© TomTom</small>
@@ -197,7 +211,7 @@
     <div id="extra-info" aria-live="polite"></div>
     <button id="more-google" hidden>Tra thêm giờ mở cửa, liên hệ và đánh giá</button>
     <div id="google-info" aria-live="polite"></div>
-    <div class="manage"><button id="star-place">Lưu địa điểm</button><button id="from-place">Xuất phát từ đây</button></div>
+    <div class="manage"><button id="star-place">Lưu địa điểm</button><button id="from-place">Xuất phát từ đây</button><button id="to-place">Đến đây</button></div>
     <a id="google-link" target="_blank" rel="noopener noreferrer">Mở Google Maps ↗</a>
     <p id="place-message" role="status"></p>
   </dialog>
@@ -230,8 +244,12 @@
   <dialog id="shelf"><div class="bar"><h2>Lịch trình của tôi</h2><button id="exit-shelf">Đóng</button></div><div id="stored"></div></dialog>
   <dialog id="question"><form method="dialog"><h2 id="question-title"></h2><div id="fields"></div><div class="bar"><button type="button" id="cancel">Hủy</button><button value="yes" class="primary" id="accept">Xác nhận</button></div></form></dialog>
   <script defer src="places.js"></script>
+  <script defer src="route-traffic.js"></script>
   <script defer src="traffic.js"></script>
   <script defer src="app.js"></script>
   <script defer src="editor.js"></script>
+  <script defer src="origin-picker.js"></script>
+  <script defer src="trip-builder.js"></script>
+  <script defer src="destination-picker.js"></script>
 </body>
 </html>

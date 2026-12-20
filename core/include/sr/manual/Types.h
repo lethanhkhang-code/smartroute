@@ -37,6 +37,7 @@ struct Stop {
     Minute visit = 1;               // Thời lượng tham quan (phút)
     std::optional<Money> estimate;  // Đơn giá dự kiến (VND/người; rỗng = dùng giá danh mục)
     std::string meal;               // Nhãn bữa ăn (metadata từ H2; H1 không tự gán)
+    std::string note;
 };
 
 // Thông tin chung và ràng buộc của chuyến đi
@@ -51,6 +52,9 @@ struct Trip {
     Minute maxWait = 15;         // Thời gian chờ mở cửa tối đa (phút)
     int people = 1;              // Số người tham gia
     std::optional<Money> budget; // Ngân sách tối đa cho cả nhóm (VND)
+    std::string note;
+    std::optional<Coordinates> destination;
+    std::string destinationLabel;
 
     // Kiểm tra hợp lệ metadata, giới hạn thời gian và ngày lịch (sai -> InvalidInput)
     void validate() const;
@@ -123,6 +127,8 @@ struct Report {
     Money knownCost = 0;                   // Tổng chi phí đã biết của cả nhóm (VND)
     std::size_t unknownCount = 0;          // Số điểm chưa rõ giá
     std::optional<Minute> finish;          // Thời điểm kết thúc điểm cuối (nếu tính được)
+    bool hasDestination = false;
+    std::optional<Minute> destinationArrival;
 };
 
 // --- Giao diện kho địa điểm & chặng di chuyển ---

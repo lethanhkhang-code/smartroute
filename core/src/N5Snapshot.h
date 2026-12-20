@@ -52,8 +52,10 @@ inline Json encodeReport(const Report& r) {
                         {"wait",pack(x.wait)},{"finish",pack(x.finish)},{"cost",pack(x.groupCost)},
                         {"source",pack(x.priceSource)},{"short",pack(x.shortBy)},{"issues",x.issues}});
     }
-    return {{"verdict",r.verdict},{"issues",r.issues},{"cost",r.knownCost},
+    Json result={{"verdict",r.verdict},{"issues",r.issues},{"cost",r.knownCost},
             {"unknown",r.unknownCount},{"finish",pack(r.finish)},{"rows",rows}};
+    if (r.hasDestination) result["destination_arrival"]=pack(r.destinationArrival);
+    return result;
 }
 
 inline std::vector<Issue> issues(const Json& value) {
@@ -71,6 +73,8 @@ inline Report decodeReport(const Json& j) {
     r.knownCost = j.at("cost");
     r.unknownCount = j.at("unknown");
     r.finish = optionalValue<Minute>(j.at("finish"));
+    r.hasDestination=j.contains("destination_arrival");
+    if (r.hasDestination) r.destinationArrival=optionalValue<Minute>(j.at("destination_arrival"));
     if (r.knownCost < 0 || r.unknownCount > kCapacity || j.at("rows").size() > kCapacity)
         throw DataError("report bounds");
     for (const Json& v : j.at("rows")) {
@@ -97,10 +101,14 @@ inline Json encode(const Snapshot& s) {
     Json trip = {{"title",t.title},{"date",t.date},{"label",t.startLabel},{"mode",t.transport},
                  {"lat",t.start.lat()},{"lng",t.start.lng()},{"departure",t.departure},
                  {"deadline",t.deadline},{"wait",t.maxWait},{"people",t.people},{"budget",pack(t.budget)}};
+    if (!t.note.empty()) trip["note"]=t.note;
+    if (t.destination) trip["destination"]={{"label",t.destinationLabel},{"lat",t.destination->lat()},{"lng",t.destination->lng()}};
     Json stops = Json::array();
     for (std::size_t i = 0; i < s.draft.count; ++i) {
         const Stop& stop = s.draft.stops[i];
-        stops.push_back({stop.id,stop.visit,pack(stop.estimate),stop.meal});
+        Json row={stop.id,stop.visit,pack(stop.estimate),stop.meal};
+        if (!stop.note.empty()) row.push_back(stop.note);
+        stops.push_back(row);
     }
     Json places = Json::array();
     for (const Place& p : s.savedPlaces) places.push_back(encodePlace(p));
@@ -137,10 +145,15 @@ inline Snapshot decode(const Json& j) {
     const Json& t = j.at("trip");
     s.draft.trip = Trip{t.at("title"),t.at("date"),t.at("label"),t.at("mode"),
         Coordinates(t.at("lat"),t.at("lng")),t.at("departure"),t.at("deadline"),
-        t.at("wait"),t.at("people"),optionalValue<Money>(t.at("budget"))};
+        t.at("wait"),t.at("people"),optionalValue<Money>(t.at("budget")),t.value("note","")};
+    if (t.contains("destination")) {
+        const auto& end=t.at("destination");
+        s.draft.trip.destination=Coordinates(end.at("lat"),end.at("lng"));
+        s.draft.trip.destinationLabel=end.at("label");
+    }
     if (j.at("stops").size() > kCapacity) throw DataError("too many stops");
     for (const Json& v : j.at("stops")) {
-        s.draft.stops[s.draft.count] = Stop{v.at(0),v.at(1),optionalValue<Money>(v.at(2)),v.at(3)};
+        s.draft.stops[s.draft.count] = Stop{v.at(0),v.at(1),optionalValue<Money>(v.at(2)),v.at(3),v.size()>4?v.at(4).get<std::string>():""};
         ++s.draft.count;
     }
     for (const Json& p : j.at("places")) s.savedPlaces.push_back(decodePlace(p));

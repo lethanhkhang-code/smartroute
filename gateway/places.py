@@ -11,7 +11,6 @@ from urllib.parse import urlsplit
 from hashlib import sha256
 
 from .core import find_core_exe
-from .maps import MapRateLimit
 from .schema import distance_m
 from .cache import Trie, normalize
 
@@ -84,38 +83,21 @@ def resolve_map_point(maps, data):
         return "".join(c for c in normalize(value) if c.isalnum())
 
     if name and not data.get("pin"):
-        try:
-            candidates = maps.autocomplete(name, lat, lng, limit=5)
-            matches = {}
-            for candidate in candidates[:5]:
-                label = candidate.get("description","").split(",")[0]
-                pid = candidate.get("place_id")
-                if not pid or key(label) != key(name.split(",")[0]):
-                    continue
-                detail = maps.place_detail(pid)
-                if detail and distance_m(lat,lng,detail["lat"],detail["lng"]) <= 200:
-                    matches[pid] = detail
-            if len(matches)==1:
-                pid, place = next(iter(matches.items()))
-                return {**goong_info(maps,pid), "place_id":pid,"address":place["address"]}
-        except (MapRateLimit, OSError, RuntimeError):
-            tt_items = maps.tomtom_places(name, lat, lng, radius_km=1.0, limit=5)
-            matches = {
-                it["place_id"]: it for it in tt_items
-                if key(it["name"].split(",")[0]) == key(name.split(",")[0])
-                and distance_m(lat, lng, it["lat"], it["lng"]) <= 200
-            }
-            if len(matches) == 1:
-                pid, place = next(iter(matches.items()))
-                return {**goong_info(maps, pid), "place_id": pid, "address": place["address"]}
+        candidates = maps.autocomplete(name, lat, lng, limit=5)
+        matches = {}
+        for candidate in candidates[:5]:
+            label = candidate.get("description","").split(",")[0]
+            pid = candidate.get("place_id")
+            if not pid or key(label) != key(name.split(",")[0]):
+                continue
+            detail = maps.place_detail(pid)
+            if detail and distance_m(lat,lng,detail["lat"],detail["lng"]) <= 200:
+                matches[pid] = detail
+        if len(matches)==1:
+            pid, place = next(iter(matches.items()))
+            return {**goong_info(maps,pid), "place_id":pid,"address":place["address"]}
 
-    try:
-        results = maps._get_json("/v2/geocode", {"latlng":f"{lat:.6f},{lng:.6f}"}).get("results") or []
-    except (MapRateLimit, OSError, RuntimeError):
-        rev = maps.tomtom_reverse_geocode(lat, lng)
-        if rev and rev.get("address"):
-            return {"nearby": rev["address"], "unmatched": True, "provider": "TomTom"}
-        return {"unmatched": True}
+    results = maps._get_json("/v2/geocode", {"latlng":f"{lat:.6f},{lng:.6f}"}).get("results") or []
     for item in results:
         loc = item.get("geometry",{}).get("location",{})
         if "lat" not in loc or "lng" not in loc:
@@ -132,22 +114,6 @@ def resolve_map_point(maps, data):
 def goong_info(maps, pid):
     if not isinstance(pid,str) or not 1 <= len(pid) <= 1024:
         raise ValueError("Mã địa điểm không hợp lệ.")
-    if pid.startswith("tomtom:") or pid.startswith("hcmc:"):
-        detail = maps.place_detail(pid) or maps.cache.get("place:" + pid) or {}
-        if not detail:
-            raise ValueError("Không có thông tin bổ sung.")
-        return {
-            "category": None,
-            "address": detail.get("address"),
-            "area": "",
-            "code": None,
-            "url": None,
-            "phone": None,
-            "rating": detail.get("rating"),
-            "website": None,
-            "hours": None,
-            "provider": "SmartRoute" if pid.startswith("hcmc:") else "TomTom",
-        }
     item = maps._get_json("/v2/place/detail", {"place_id":pid}).get("result") or {}
     if not item:
         raise ValueError("Không có thông tin bổ sung.")
@@ -291,8 +257,12 @@ class PlaceBrowser:
             if mode=="status":
                 return {"google_enabled":bool(os.getenv("GOOGLE_PLACES_API_KEY")), "saved":any(p["place_id"]==data.get("id") and p.get("saved") for p in self.items)}
             ids = self.trie.prefix(text)
-            if ids:
-                return {"items":[self.items[i] for i in ids],"source":"Trie"}
+            items = [self.items[i] for i in ids]
+            if data.get("coordinates_only"):
+                items = [p for p in items if isinstance(p.get("lat"), (int, float))
+                         and isinstance(p.get("lng"), (int, float))]
+            if items:
+                return {"items":items,"source":"Trie"}
         if len(normalize(text))<2:
             return {"items":[]}
         results = self.maps.suggest(text,float(data.get("lat",10.7769)),float(data.get("lng",106.6955)))

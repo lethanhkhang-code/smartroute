@@ -19,8 +19,8 @@ using OsmId      = std::int64_t;  // Mã nút OSM 64-bit
 
 // --- Hằng số giới hạn hệ thống ---
 constexpr int        kMaxStops       = 4;                                    // Số điểm dừng tối đa
-constexpr int        kMaxCandidates  = 15;                                   // Số ứng viên tối đa (không tính START)
-constexpr int        kMaxPoints      = 16;                                   // Tổng số điểm tối đa (START + 15)
+constexpr int        kMaxCandidates  = 50;                                   // Số ứng viên tối đa (không tính START)
+constexpr int        kMaxPoints      = kMaxCandidates + 1;                   // START và các ứng viên
 constexpr Minute     kDefaultMaxWait = 15;                                   // Thời gian chờ mặc định (phút)
 constexpr Minute     kMinutesPerDay  = 1440;                                 // Số phút trong 1 ngày
 constexpr Millimeter kInfDist        = std::numeric_limits<Millimeter>::max(); // Khoảng cách vô cùng

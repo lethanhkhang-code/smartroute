@@ -75,7 +75,7 @@ std::optional<GreedyResult> greedy(const SearchContext& ctx) {
 }
 
 long long upperBound(long long currentQ, std::vector<long long> remainingQ, int slotsLeft) {
-    // Toi da 4 luot, 15 diem. Chi chon tung gia tri lon nhat tren ban sao.
+    // Toi da 4 luot, kMaxCandidates diem. Chi chon tung gia tri lon nhat tren ban sao.
     for (std::size_t i = 0; i < remainingQ.size() && slotsLeft > 0; ++i, --slotsLeft) {
         auto largest = i;
         for (auto j = i+1; j < remainingQ.size(); ++j)

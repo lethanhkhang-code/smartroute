@@ -57,7 +57,9 @@ void GraphTravelProvider::prepare(const std::vector<std::pair<std::string, Coord
         throw InvalidInput("GraphTravelProvider: already prepared");
     }
     // Kiểm tra giới hạn số điểm tối đa (START + kMaxCandidates)
-    if (points.size() > static_cast<std::size_t>(kMaxPoints)) {
+    bool hasDestination=false;
+    for (const auto& point:points) if (point.first=="END") hasDestination=true;
+    if (points.size() > static_cast<std::size_t>(kMaxPoints+(hasDestination?1:0))) {
         throw InvalidInput("GraphTravelProvider: too many points");
     }
 

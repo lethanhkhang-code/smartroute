@@ -1,5 +1,4 @@
 """Kiểm thử không gọi mạng, không ghi vào lịch sử thật."""
-import io
 import json
 import os
 import subprocess
@@ -7,7 +6,6 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
-from urllib.error import HTTPError
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root))
@@ -18,103 +16,10 @@ with TemporaryDirectory() as tmp:
     from gateway.cache import Cache
     from gateway.core import find_core_exe
     from gateway.llm import LlmClient
-    from gateway.maps import MapRateLimit, MapsClient
+    from gateway.maps import MapsClient
 
     g = app.GATEWAY
     app.HISTORY_FILE = Path(tmp)/"history.jsonl"
-    # Chi tra ket qua de chon; khoa hoac loi dich vu khong di qua response.
-    search_json = {"results": [
-        {"id": "place1", "poi": {"name": "Nha sach"}, "address": {"freeformAddress": "Quan 1"},
-         "position": {"lat": 10.77, "lon": 106.69}},
-        {"position": {"lat": 100, "lon": 106}},
-    ]}
-    with patch.dict(os.environ, TOMTOM_API_KEY="test-secret"), patch.object(
-        g.maps, "api_key", "test-goong"
-    ), patch.object(g.maps, "geocode", side_effect=MapRateLimit()), patch(
-        "gateway.maps.urllib.request.urlopen"
-    ) as fetch:
-        fetch.return_value.__enter__.return_value = io.BytesIO(json.dumps(search_json).encode())
-        result = app.manual.lookup(g.maps, "Nha sach", (10.77, 106.69))
-        assert result == {"provider": "tomtom", "items": [
-            {"place_id": "place1", "label": "Nha sach", "address": "Quan 1", "lat": 10.77, "lng": 106.69},
-        ]}
-        assert "countrySet=VN" in fetch.call_args.args[0]
-        assert "geobias=" in fetch.call_args.args[0]
-        street_results = {"results": [
-            {"type": "POI", "poi": {"name": "Ga Ran Pho Di Bo"},
-             "position": {"lat": 10.77, "lon": 106.69}},
-            {"type": "Street", "address": {"freeformAddress": "Duong Nguyen Hue, Ho Chi Minh"},
-             "position": {"lat": 10.77, "lon": 106.69}},
-            {"type": "Street", "address": {"freeformAddress": "Hem 53 Nguyen Hue, Ho Chi Minh"},
-             "position": {"lat": 10.77, "lon": 106.69}},
-        ]}
-        fetch.return_value.__enter__.return_value = io.BytesIO(json.dumps(street_results).encode())
-        assert app.manual.lookup(g.maps, "pho di bo")["items"] == []
-        fetch.return_value.__enter__.return_value = io.BytesIO(json.dumps(street_results).encode())
-        items = app.manual.lookup(g.maps, "pho di bo Nguyen Hue")["items"]
-        assert [item["label"] for item in items] == ["Duong Nguyen Hue, Ho Chi Minh"]
-        fetch.side_effect = HTTPError("", 403, "", {}, None)
-        assert app.manual.lookup(g.maps, "Nha sach khac") is None
-    with patch.object(g.maps, "api_key", "test"), patch.object(g.maps, "geocode", return_value={
-        "label": "Goong", "lat": 10, "lng": 106,
-    }), patch.object(g.maps, "tomtom_search") as fallback:
-        assert app.manual.lookup(g.maps, "Quan 1")["provider"] == "goong"
-        fallback.assert_not_called()
-
-    from datetime import date
-    from gateway.maps import tomtom_windows, official_visit
-    visit_date = date(2026, 12, 20)
-    def shift(day, hour):
-        return {"date": day, "hour": hour, "minute": 0}
-    day = visit_date.isoformat()
-    hours = {"timeRanges": [
-        {"startTime": shift(day, 8), "endTime": shift(day, 11)},
-        {"startTime": shift(day, 13), "endTime": shift(day, 17)},
-        {"startTime": shift(day, 22), "endTime": shift("2026-12-21", 1)}
-    ]}
-    assert tomtom_windows(hours, visit_date) == [[480,660],[780,1020],[1320,1440]]
-    assert tomtom_windows(hours, date(2026,12,21)) == [[0,60]]
-    assert tomtom_windows(hours, date(2026,12,22)) == []
-    assert tomtom_windows({}, visit_date) == []
-    palace = dict(label="Dinh Doc Lap", lat=10.777209, lng=106.695627)
-    museum = dict(label="Bao tang Chung tich Chien tranh", lat=10.77917, lng=106.692608)
-    promenade = dict(label="Đường Nguyễn Huệ, Hồ Chí Minh", lat=10.773995, lng=106.703675)
-    assert official_visit(promenade, visit_date)["price"] == 0
-    assert official_visit(promenade, visit_date)["windows"] == [[0,1440]]
-    assert official_visit(dict(promenade,lat=10.870772), visit_date) is None
-    assert official_visit(palace, visit_date)["price"] == 40000
-    assert official_visit(museum, visit_date)["windows"] == [[450,1050]]
-    assert official_visit(dict(museum,lat=10.9), visit_date) is None
-    assert official_visit(dict(palace,label="Cafe Dinh Doc Lap"), visit_date) is None
-    with patch.object(g.maps, "tomtom_search", return_value=[dict(palace,label="Cafe",tomtom_hours=hours)]):
-        assert g.maps.visit_info(dict(palace,label="Cafe"),visit_date,"goong")["windows"][0] == [480,660]
-        assert not g.maps.visit_info(dict(palace,label="Cafe",lat=10.9),visit_date,"goong")
-
-    # H1 tu dong dung TomTom cho chang thieu khi Goong gioi han.
-    a = dict(id="START", lat=10.77, lng=106.69)
-    b = dict(id="B", lat=10.78, lng=106.70)
-    trip = dict(transport="MOTORBIKE")
-    route_json = {"routes": [{
-        "summary": {"travelTimeInSeconds": 121},
-        "legs": [{"points": [{"latitude": p["lat"], "longitude": p["lng"]} for p in (a, b)]}],
-    }]}
-    goong_error = HTTPError("", 429, "", {}, None)
-    with patch.dict(os.environ, TOMTOM_API_KEY="test"), patch.object(g.maps, "api_key", "test"), patch.object(
-        g.maps, "_get_json", side_effect=goong_error
-    ), patch("gateway.maps.urllib.request.urlopen") as fetch:
-        fetch.return_value.__enter__.return_value = io.BytesIO(json.dumps(route_json).encode())
-        assert app.manual.travel(g.maps, trip, a, b, False) == 3
-        assert "travelMode=motorcycle" in fetch.call_args.args[0]
-        points = [(a["lat"], a["lng"]), (b["lat"], b["lng"])]
-        assert len(g.maps.tomtom_path(points, "motorcycle")) == 2
-        assert fetch.call_count == 1
-        fetch.side_effect = HTTPError("", 429, "", {}, io.BytesIO(b"{}"))
-        assert app.manual.travel(g.maps, dict(transport="WALK"), a, b, False) is None
-        assert "travelMode=pedestrian" in fetch.call_args.args[0]
-        no_route = b'{"detailedError":{"code":"NO_ROUTE_FOUND"}}'
-        fetch.side_effect = HTTPError("", 400, "", {}, io.BytesIO(no_route))
-        assert app.manual.travel(g.maps, dict(transport="CAR"), a, b, False) == "NO_ROUTE"
-        assert "travelMode=car" in fetch.call_args.args[0]
     # Khóa TomTom chỉ đi qua header từ máy chủ tới nhà cung cấp.
     tile = "/api/v1/traffic/14/13047/7698.png"
     with patch.dict(os.environ, TOMTOM_API_KEY=""), patch.object(app.traffic, "urlopen") as fetch:

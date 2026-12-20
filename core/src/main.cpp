@@ -1,4 +1,3 @@
-#include "sr/Utf8Args.h"
 // [Owner: N1] SmartRoute V2.3 - main.cpp
 // Điểm vào CLI (plan/save/history), xử lý lỗi và ghép các thành phần lõi; stdout đúng một dòng JSON.
 #include <chrono>
@@ -32,7 +31,7 @@ using namespace sr;
 // --- Phân tích cờ dòng lệnh ---
 
 // Đọc các cờ dạng --key hoặc --key=value từ argv[2..argc-1]; ném InvalidInput nếu sai tiền tố
-std::map<std::string, std::string> parseFlags(int argc, const std::vector<std::string>& argv) {
+std::map<std::string, std::string> parseFlags(int argc, char** argv) {
     std::map<std::string, std::string> f;
     // Duyệt từng tham số cờ sau tên lệnh con
     for (int i = 2; i < argc; ++i) {
@@ -125,6 +124,7 @@ int runPlan(const std::map<std::string, std::string>& flags) {
             pts.emplace_back(p->id(), p->pos());
         }
         // Chạy tiền xử lý gắn nút và Dijkstra
+        if (req.fields().destination) pts.emplace_back("END",*req.fields().destination);
         graphTimes->prepare(pts);
         times = graphTimes.get();
     }
@@ -196,9 +196,8 @@ int main(int argc, char** argv) {
 
     try {
         // Lấy tên lệnh con và phân tích cờ
-        const auto args = utf8Args(argc,argv);
-        const std::string cmd = argc >= 2 ? args[1] : "";
-        const auto flags = parseFlags(argc, args);
+        const std::string cmd = argc >= 2 ? argv[1] : "";
+        const auto flags = parseFlags(argc, argv);
 
         // Điều hướng theo lệnh con
         if (cmd == "plan") {

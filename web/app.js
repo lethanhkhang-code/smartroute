@@ -8,6 +8,15 @@ let goongReady = false;
 let mapMarkers = [];
 let startMarker = null;
 let selectedStart = null;
+let selectedDestination;
+function destinationMarkerElement(label) {
+  const element=document.createElement("div");element.className="destination-pin";
+  element.title="Điểm đến: "+(label||"");element.setAttribute("aria-label",element.title);
+  const flag=document.createElement("span");flag.className="destination-flag";flag.textContent="⚑";
+  const name=document.createElement("span");name.className="destination-pin-label";name.textContent="Điểm đến";
+  element.append(flag,name);element.onclick=event=>event.stopPropagation();
+  return element;
+}
 let suggestTimer, suggestionVersion = 0;
 const suggestCache = new Map();
 const originInput = document.getElementById("origin");
@@ -19,6 +28,10 @@ function closeSuggestions() {
 }
 
 function chooseStart(point, label) {
+  if (document.body.dataset.mode === "manual") {
+    window.chooseManualStart?.(point, label);
+    return;
+  }
   closeSuggestions();
   originInput.value = "";
   startMarker?.remove();
@@ -39,11 +52,11 @@ originInput.oninput = () => {
   closeSuggestions();
   const version = suggestionVersion;
   const text = originInput.value.trim();
-  if (text.length < 3) return;
+  if (!text) return;
   suggestTimer = setTimeout(async () => {
     try {
       const center = goongReady ? goongMap.getCenter() : {};
-      const cacheKey = text.toLowerCase();
+      const cacheKey = JSON.stringify([text.toLowerCase(), center.lat, center.lng]);
       let result = suggestCache.get(cacheKey);
       if (!result) {
         result = await api("suggest", {text,lat:center.lat,lng:center.lng});
@@ -70,7 +83,9 @@ originInput.oninput = () => {
 };
 originInput.onkeydown = event => {
   if (event.key === "Escape") closeSuggestions();
-  if (!suggestions.classList.contains("hidden") && event.key === "Enter") suggestions.querySelector("button")?.click();
+  if (!suggestions.classList.contains("hidden") && event.key === "Enter") {
+    event.preventDefault(); suggestions.querySelector("button")?.click();
+  }
 };
 document.addEventListener("click",event=>{
   if (!event.target.closest(".origin")) closeSuggestions();
@@ -183,8 +198,20 @@ async function initSystem() {
         $("route-canvas").classList.add("hidden");
         document.getElementById("map-caption").textContent = "Bấm tên địa điểm để xem thông tin · Bấm vùng trống để ghim điểm đi.";
         goongMap.on("click", event => {
+          if (event.originalEvent?.target?.closest(".marker-badge,.place-pin,.start-pin,.destination-pin")) return;
+          if (document.body.dataset.mode === "manual") {
+            if (!$("setup").hidden && !pending) {
+              const point = mapFeature(event) || event.lngLat;
+              if (window.pickSetupPoint) window.pickSetupPoint(point);
+              else window.chooseManualStart?.(point, point.name);
+            } else if (!pending) {
+              window.pickItineraryPoint?.(mapFeature(event) || event.lngLat);
+            }
+            return;
+          }
           if(document.body.dataset.mode!=="auto")return;
-          if (event.originalEvent?.target?.closest(".marker-badge,.place-pin,.start-pin")) return;
+          if (event.originalEvent?.target?.closest(".marker-badge,.place-pin,.start-pin,.destination-pin")) return;
+          if(window.destinationMapPick && !busy){window.chooseDestination?.(mapFeature(event)||event.lngLat);return;}
           const place = mapFeature(event);
           if (place) {
             openPlace(place);
@@ -204,6 +231,7 @@ async function initSystem() {
 }
 
 function useCanvas() {
+  destroyTraffic();
   goongMap = null;
   goongReady = false;
   $("empty-map").classList.remove("hidden");
@@ -214,7 +242,8 @@ function useCanvas() {
   drawRouteCanvas(currentRoute?.request, currentRoute);
 }
 
-function clearGoongOverlays() {
+function clearGoongOverlays(keepTraffic=false) {
+  if(!keepTraffic)updateTrafficRoute([]);
   mapMarkers.forEach((m) => m.remove());
   mapMarkers = [];
   if (goongMap && goongReady) {
@@ -253,7 +282,8 @@ function drawOnGoongMap(req, route) {
   const renderNow = () => {
     const active=document.body.dataset.mode==="manual" ? window.manualRoute : currentRoute;
     if(route!==active)return;
-    clearGoongOverlays();
+    clearGoongOverlays(true);
+    const trafficRoads=[];
     $("map-caption").textContent = "Bấm tên địa điểm để xem thông tin · Bấm vùng trống để ghim điểm đi.";
     const bounds = new goongjs.LngLatBounds();
     const fallbackCoords = [];
@@ -272,14 +302,15 @@ function drawOnGoongMap(req, route) {
 
     // Marker từng điểm dừng 1, 2, 3...
     if (route && route.status === "OK" && Array.isArray(route.stops)) {
-      route.stops.forEach((s, idx) => {
-        const el = document.createElement("div");
-        el.className = "marker-badge marker-stop";
-        el.textContent = String(idx + 1);
-        if(route===window.manualRoute){
+      const visualStops=route.destination?[...route.stops,{...route.destination,isDestination:true}]:route.stops;
+      visualStops.forEach((s, idx) => {
+        const el = s.isDestination?destinationMarkerElement(s.name):document.createElement("div");
+        if(!s.isDestination){el.className="marker-badge marker-stop";el.textContent=String(idx+1);}
+        if(s.isDestination)window.clearTemporaryDestinationPin?.(s);
+        if(route===window.manualRoute && !route.preview && !s.isDestination){
           el.onclick=()=>task(()=>showPoint(s.id));
         }else bindPlace(el, s);
-        const m = new goongjs.Marker(el).setLngLat([s.lng, s.lat]).addTo(goongMap);
+        const m = new goongjs.Marker({element:el,anchor:s.isDestination?"bottom":"center"}).setLngLat([s.lng, s.lat]).addTo(goongMap);
         mapMarkers.push(m);
         bounds.extend([s.lng, s.lat]);
         fallbackCoords.push([s.lng, s.lat]);
@@ -328,9 +359,11 @@ function drawOnGoongMap(req, route) {
         }
         drawLines("missing",gaps,{"line-color":"#64748b","line-width":3,"line-dasharray":[2,3]});
         drawLines("smartroute",roads,{"line-color":"#087964","line-width":5,"line-opacity":0.9});
+        trafficRoads.push(...roads);
       }
     }
 
+    updateTrafficRoute(trafficRoads);
     if (!bounds.isEmpty()) {
       goongMap.fitBounds(bounds, { padding: Math.min(65, $("map").clientHeight / 4), maxZoom: 16 });
     }
@@ -360,7 +393,8 @@ function drawRouteCanvas(req, route) {
     pts.push({ label: "S", name: req.start_label || "Xuất phát", lat: req.start_lat, lng: req.start_lng, isStart: true });
   }
   if (route && route.status === "OK" && Array.isArray(route.stops)) {
-    route.stops.forEach((s, i) => pts.push({ label: String(i + 1), name: s.name, lat: s.lat, lng: s.lng, isStart: false }));
+    route.stops.forEach((s, i) => pts.push({ label:s.isDestination?"Đ":String(i + 1),name:s.name,lat:s.lat,lng:s.lng,isStart:false,place:s}));
+    if(route.destination)pts.push({label:"Đ",name:route.destination.name,lat:route.destination.lat,lng:route.destination.lng,place:route.destination});
   }
   canvas.onclick = null;
   if (!pts.length) return;
@@ -381,12 +415,12 @@ function drawRouteCanvas(req, route) {
     const y = event.offsetY * canvas.height / canvas.clientHeight;
     const i = coords.findIndex((p,i) => Math.hypot(x-p.x,y-p.y) < 20);
     if(i<0)return;
-    if(route===window.manualRoute){
+    if(route===window.manualRoute && !route.preview && !pts[i].place?.isDestination){
       if(pts[i].isStart)return toast(req.start_label);
       const place=route.stops[Number(pts[i].label)-1];
       return task(()=>showPoint(place.id));
     }
-    openPlace(pts[i].isStart ? startPlace(req) : route.stops[Number(pts[i].label)-1]);
+    openPlace(pts[i].isStart ? startPlace(req) : pts[i].place);
   };
 
   if (coords.length >= 2) {
@@ -401,7 +435,7 @@ function drawRouteCanvas(req, route) {
     const { x, y } = coords[idx];
     ctx.beginPath();
     ctx.arc(x, y, p.isStart ? 15 : 13, 0, Math.PI * 2);
-    ctx.fillStyle = p.isStart ? "#0f172a" : "#087964";
+    ctx.fillStyle = p.isStart ? "#0f172a" : p.label==="Đ" ? "#b6362c" : "#087964";
     ctx.fill();
     ctx.fillStyle = "#ffffff";
     ctx.font = "bold 12px Segoe UI";
@@ -453,6 +487,11 @@ function renderPlanResult(req, route) {
   if (!route) return;
 
   const notes = [];
+  if (route.optimization_objective === "DISTANCE" && route.status === "OK") {
+    const km=(route.total_distance_meters/1000).toFixed(2);
+    const basis=route.distance_basis === "ROAD" ? "km đường bộ" : "km ước tính theo tọa độ";
+    notes.push((routeIndex===0 ? "Tuyến ngắn nhất trong tập ứng viên phù hợp" : "Phương án thay thế ưu tiên quãng đường") + ` · ${km} ${basis}.`);
+  }
   if (Array.isArray(route.warnings) && route.warnings.length) notes.push("Cảnh báo: " + route.warnings.join("; "));
   if (Array.isArray(route.filtered) && route.filtered.length) {
     notes.push("Đã lọc bỏ: " + route.filtered.map((f) => `${f.id} (${f.reason})`).join(", "));
@@ -478,8 +517,8 @@ function renderPlanResult(req, route) {
         row.textContent = line;
         card.appendChild(row);
       }
-      bindPlace(card, index === "S" ? startPlace(req) : route.stops[index - 1]);
-      if(index!=="S" && route.plan_id){
+      bindPlace(card, index === "S" ? startPlace(req) : index === "Đ" ? route.destination : route.stops[index - 1]);
+      if(index!=="S" && index!=="Đ" && route.plan_id){
         const replace=document.createElement("button");
         replace.textContent="Thay thế";
         replace.onclick=event=>{event.stopPropagation(); enterPlan(index-1);};
@@ -489,12 +528,16 @@ function renderPlanResult(req, route) {
     }
     stop("S", req.start_label, vehicleNames[req.vehicle] + " · Xuất phát lúc " + req.departure_at.slice(11,16));
     route.stops.forEach((s, i) => {
+      const intent=s.intent ? [s.intent.dish,s.intent.venue,s.intent.area].filter(Boolean).join(" · ") || s.intent.tag : "";
+      const distance=Number.isFinite(s.travel_distance_meters) ? " · "+(s.travel_distance_meters/1000).toFixed(2)+" km" : "";
       const hours = s.arrival_at.slice(11,16) + " – " + s.finish_at.slice(11,16);
       const wait = s.wait_minutes ? " · Chờ " + s.wait_minutes + " phút" : "";
       const address = s.address?.startsWith(s.name + ", ") ? s.address.slice(s.name.length + 2) : s.address;
-      stop(i + 1, s.name, (address ? address + "\n" : "") + hours + " · Đi " + s.travel_minutes + " phút" + wait,
+      stop(i + 1, s.name, (intent ? "Nhu cầu: "+intent+"\n" : "") + (address ? address + "\n" : "") + hours + " · Đi " + s.travel_minutes + " phút" + distance + wait,
         "Ghé " + s.visit_minutes + " phút · " + (s.price ? fmtVnd(s.price.expected) + "/người" : "Chưa rõ giá"));
     });
+
+    if(route.destination)stop("Đ",route.destination.name,"Điểm đến cuối chuyến · Đi "+route.destination.travel_minutes+" phút · Đến lúc "+route.destination.arrival_at.slice(11,16));
 
     if (route.plan_id) {
       lastPlanId = route.plan_id;
@@ -584,7 +627,7 @@ async function plan(mode, message, excludeIds) {
   if (busy) return;
   busy = true;
   closeSuggestions();
-  const controls = document.querySelectorAll("#origin, #vehicle, #route-tab, #btn-save, .sidebar form button, .sidebar form input, #btn-sample, #btn-confirm-time, #clear-start, .idea, .manage button, #choices button");
+  const controls = document.querySelectorAll("#origin, #destination-input, #pick-destination, #clear-destination, #vehicle, #route-tab, #btn-save, .sidebar form button, .sidebar form input, #btn-sample, #btn-confirm-time, #clear-start, .idea, .manage button, #choices button");
   controls.forEach(el => el.disabled = true);
   if (message) addMsg("user", message);
   const loading = addMsg("bot", "Đang tìm lộ trình…");
@@ -592,8 +635,10 @@ async function plan(mode, message, excludeIds) {
     let payload, route, answer;
     if (mode === "chat") {
       const idea = [...document.querySelectorAll(".idea")].find(btn => btn.dataset.text === message);
+      if(!$("destination-input").checkValidity())throw Error("Chọn một điểm đến hợp lệ trước khi gửi yêu cầu.");
       const data = await api("chat", {
         session_id: SESSION_ID, vehicle: vehicle.value, message, exclude_ids: excludeIds, start: selectedStart,
+        ...(selectedDestination!==undefined?{destination:selectedDestination}:{}),
         required_interests: idea?.dataset.tags.split(",")
       });
       route = data.route;
@@ -614,11 +659,13 @@ async function plan(mode, message, excludeIds) {
       payload.session_id = SESSION_ID;
       payload.vehicle = vehicle.value;
       payload.exclude_ids = mode === "sample" ? [] : [...skipped];
+      if(selectedDestination!==undefined)payload.request={...payload.request,destination:selectedDestination};
       route = await api("plan", payload);
     }
     if (!route || route.status === "ERROR") throw new Error(route?.message || "Không tạo được lộ trình.");
     route.request ??= payload.request;
     lastPayload = {...payload, request: route.request};
+    window.syncDestinationPicker?.(route.request.destination);
     loading.textContent = answer || (route.status === "OK"
       ? "Đã lập lộ trình " + route.total_min + " phút · " + fmtVnd(route.total_cost)
       : route.message || "Cần điều chỉnh yêu cầu.");

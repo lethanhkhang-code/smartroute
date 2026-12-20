@@ -243,6 +243,29 @@ CoreInput parseCoreInput(std::istream& in, ProviderKind provider) {
         }
     }
 
+    if (rj.contains("required_place_groups"))
+        rf.requiredPlaceGroups=rj.at("required_place_groups").get<std::vector<std::vector<std::string>>>();
+    if (rj.contains("optimize_distance")) {
+        if (!rj.at("optimize_distance").is_boolean()) throw InvalidInput("optimize_distance: boolean");
+        rf.optimizeDistance=rj.at("optimize_distance").get<bool>();
+    }
+    if (rj.contains("distance_edges")) {
+        if (!rj.at("distance_edges").is_array() || rj.at("distance_edges").size()>(kMaxPoints+1)*(kMaxPoints+1))
+            throw InvalidInput("distance_edges: array");
+        for (const auto& edge:rj.at("distance_edges")) {
+            const std::string from=requireString(edge,"from","distance_edges");
+            const std::string to=requireString(edge,"to","distance_edges");
+            if (!rf.distanceEdges.emplace(std::make_pair(from,to),requireDouble(edge,"meters","distance_edges")).second)
+                throw InvalidInput("duplicate distance edge");
+        }
+    }
+
+    if (rj.contains("destination") && !rj.at("destination").is_null()) {
+        const auto& end=rj.at("destination");
+        rf.destination=Coordinates(requireDouble(end,"lat","destination"),requireDouble(end,"lng","destination"));
+        rf.destinationLabel=requireString(end,"label","destination");
+    }
+
     CoreInput ci;
     ci.request = std::make_unique<Request>(rf);
     ci.matrix = MatrixProvider(provider == ProviderKind::Fake ? "fake" : "matrix");
@@ -372,9 +395,13 @@ void writePlanResult(std::ostream& out, const PlanOutcome& o, const Request& r, 
         j["party_size"] = r.partySize();
         j["score_units"] = kScoreUnits;
         j["score"] = o.key.q;
+        if (r.fields().optimizeDistance) {
+            j["total_distance_meters"]=o.key.distanceMeters;
+            j["optimization_objective"]="DISTANCE";
+        }
         j["exhaustive"] = o.stats.exhaustive;
         j["departure_at"] = r.fields().departureAt;
-        j["total_min"] = rt.minutes();
+        j["total_min"] = o.key.totalMin;
         j["total_cost"] = rt.cost();
         j["min_cost"] = rt.minCost();
         j["max_cost"] = rt.maxCost();
@@ -409,6 +436,10 @@ void writePlanResult(std::ostream& out, const PlanOutcome& o, const Request& r, 
                 sj["meal"] = st.meal;
             }
             sj["travel_minutes"] = st.travel;
+            if (r.fields().optimizeDistance) {
+                const auto distance=r.fields().distanceEdges.find({prevId,st.place.id()});
+                if (distance!=r.fields().distanceEdges.end()) sj["travel_distance_meters"]=distance->second;
+            }
             sj["arrival"] = st.timing.arrival;
             sj["wait_minutes"] = st.timing.wait;
             sj["start"] = st.timing.start;
@@ -424,6 +455,13 @@ void writePlanResult(std::ostream& out, const PlanOutcome& o, const Request& r, 
             sj["path"] = std::move(pathArr);
             prevId = st.place.id();
             stops.push_back(std::move(sj));
+        }
+        if (r.fields().destination) {
+            const auto& end=*r.fields().destination;
+            const Minute travel=times.get(prevId,"END").minutes();
+            j["destination"]={{"id","END"},{"name",r.fields().destinationLabel},{"label",r.fields().destinationLabel},
+                {"lat",end.lat()},{"lng",end.lng()},{"travel_minutes",travel},
+                {"arrival",r.departure()+o.key.totalMin},{"arrival_at",isoAtMinute(r.fields().departureAt,r.departure()+o.key.totalMin)}};
         }
         j["stops"] = std::move(stops);
         j["warnings"] = json::array();

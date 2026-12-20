@@ -26,6 +26,9 @@ bool Bounds::contains(const Coordinates& p) const noexcept {
 
 // Kiểm tra metadata chuyến đi, giới hạn số học và tính hợp lệ ngày lịch YYYY-MM-DD
 void Trip::validate() const {
+    if (destination && (destinationLabel.find_first_not_of(" \t\r\n")==std::string::npos || destinationLabel.size()>1000))
+        throw InvalidInput("destination label");
+    if (note.size() > 8000) throw InvalidInput("trip note too long");
     // Kiểm tra tiêu đề, điểm xuất phát không rỗng và phương tiện hợp lệ
     if (title.find_first_not_of(" \t\r\n") == std::string::npos ||
         startLabel.find_first_not_of(" \t\r\n") == std::string::npos ||
@@ -77,6 +80,8 @@ void Draft::validateShape() const {
     // Kiểm tra từng điểm dừng và đảm bảo không trùng mã địa điểm
     for (std::size_t i = 0; i < count; ++i) {
         const auto& s = stops[i];
+        if (trip.destination && s.id=="END") throw InvalidInput("reserved destination id");
+        if (s.note.size() > 8000) throw InvalidInput("stop note too long");
         // Kiểm tra mã ID sạch, khác kStartId, thời lượng trong (0, 1440] và đơn giá dương
         if (s.id.empty() || s.id.find_first_not_of(" \t\r\n") != 0 ||
             s.id.find_last_not_of(" \t\r\n") != s.id.size() - 1 || s.id == kStartId ||

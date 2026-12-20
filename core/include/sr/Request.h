@@ -2,6 +2,7 @@
 #pragma once
 
 #include <optional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -93,6 +94,11 @@ struct RequestFields {
     TagMask preferred = 0;                         // Tập nhãn ưu tiên (không giao required)
     std::vector<MealRequirement> meals;            // Danh sách ràng buộc bữa ăn
     Minute maxWait = kDefaultMaxWait;              // Thời gian chờ tối đa cho phép (phút)
+    std::vector<std::vector<std::string>> requiredPlaceGroups;
+    bool optimizeDistance = false;
+    std::map<std::pair<std::string,std::string>,double> distanceEdges;
+    std::optional<Coordinates> destination;
+    std::string destinationLabel;
 };
 
 // --- Lớp Request bất biến ---

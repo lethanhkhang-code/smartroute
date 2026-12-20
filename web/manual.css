@@ -1,4 +1,33 @@
 [hidden],body:not([data-mode=home]) #home,body[data-mode=home] .app,body:not([data-mode=auto]) .sidebar,body:not([data-mode=auto]) #browse,body:not([data-mode=manual]) #manual{display:none!important}
+#manual-suggestions{border:1px solid #cbd9d7;border-radius:9px;max-height:220px;overflow:auto;padding:6px;margin-top:6px;background:white}
+#manual-suggestions button{display:block;width:100%;text-align:left;background:white;color:var(--ink);border:0;white-space:normal}
+#manual-suggestions button:hover,#manual-suggestions button:focus{background:#ebf6ef}
+#manual-origin-help{font-size:13px;color:var(--muted);margin:0}
+#manual-destination-suggestions,#destination-suggestions{background:white;border:1px solid #cbd9d7;border-radius:9px;padding:6px;max-height:200px;overflow:auto}
+#manual-destination-suggestions button,#destination-suggestions button{display:block;width:100%;text-align:left;white-space:normal}
+.destination-picker{padding:10px 20px;border-bottom:1px solid var(--line);font-size:13px}
+.destination-picker input{display:block;width:100%;padding:10px;border:1px solid #cbd9d7;border-radius:9px;margin-top:6px;font:inherit}
+.destination-picker .bar{margin:7px 0}.destination-picker button{font-size:12px;padding:6px 9px}
+.marker-badge.marker-end{background:#b6362c;color:white}
+.destination-pin{display:flex;flex-direction:column;align-items:center;cursor:pointer;pointer-events:auto;filter:drop-shadow(0 2px 2px #0005)}
+.destination-flag{display:grid;place-items:center;width:36px;height:36px;background:#b6362c;color:white;border:2px solid white;border-radius:8px 8px 8px 0;font:700 27px/1 "Segoe UI Symbol",sans-serif}
+.destination-pin-label{background:white;color:#96271e;font:bold 12px/1.3 Arial,sans-serif;padding:3px 7px;border-radius:5px;white-space:nowrap}
+#pick-manual-destination[aria-pressed=true],#pick-destination[aria-pressed=true]{background:#b6362c;color:white}
+#trip-builder{border-top:1px solid var(--line);padding-top:18px;min-width:0}
+#trip-builder h3{margin:0 0 8px}
+#trip-builder p,#trip-builder small{font-size:13px;margin:6px 0;overflow-wrap:anywhere}
+#trip-builder .bar{justify-content:flex-start;margin:10px 0}
+#trip-builder input[type=search]{flex:1;min-width:180px}
+#trip-builder button[aria-pressed=true]{background:var(--green);color:white}
+.builder-results{max-height:300px;overflow:auto}
+.builder-stop,.builder-result{padding:12px 0;border-bottom:1px solid var(--line)}
+.builder-stop input[type=number]{max-width:180px}
+#manual textarea{width:100%;display:block;font:inherit;border:1px solid #cbd9d7;border-radius:9px;padding:10px;resize:vertical;margin-top:6px}
+.builder-guidance{margin-top:16px;padding:12px;background:#ebf6ef;border-radius:12px}
+.builder-guidance details{border-top:1px solid #cbd9d7;padding:10px 0}
+.builder-guidance summary{cursor:pointer;font-size:14px;font-weight:600}
+.builder-guidance a{font-size:13px;color:#086b59}
+.trip-note{white-space:pre-wrap;background:#fff8dc;padding:9px;border-radius:8px}
 body[data-mode=home]{background:#f6f9f7;overflow:auto}
 #home{max-width:1150px;margin:auto;padding:0 30px 50px}
 #home header,#home header strong,.bar{display:flex;align-items:center;gap:10px;justify-content:space-between}

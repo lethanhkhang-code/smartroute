@@ -11,7 +11,7 @@ void validateImport(const DraftImport& data, const IPlaces& local) {
     draft.validateShape();
     const std::size_t n = draft.count;
     if (data.planId.find_first_not_of(" \t\r\n") == std::string::npos ||
-        !n || data.places.size() != n || data.legs.size() != n)
+        !n || data.places.size() != n || data.legs.size() != n+(draft.trip.destination?1:0))
         throw InvalidInput("invalid import size or plan");
 
     std::string from = kStartId;
@@ -34,6 +34,13 @@ void validateImport(const DraftImport& data, const IPlaces& local) {
         if (local.retired(stop.id) || (old && old->pos() != imported->pos()))
             throw InvalidInput("ID_CONFLICT");
         from = stop.id;
+    }
+
+    if (draft.trip.destination) {
+        const auto& end=data.legs.back();
+        if (end.from!=from || end.to!="END" || !end.value.ok() || end.value.minutes()>kMinutesPerDay-earliest)
+            throw InvalidInput("invalid destination import leg");
+        earliest+=end.value.minutes();
     }
 
     // SessionPlaces muon hai nguon con song trong suot phep kiem tra.

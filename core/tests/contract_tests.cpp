@@ -84,6 +84,34 @@ void requireHaversine() {
 
 // --- Nhóm test N1 ---
 
+TEST("N1", "50 candidates are considered and 51 are rejected") {
+    std::vector<Place> storage;
+    storage.reserve(51);
+    MatrixProvider matrix;
+    for (int i = 0; i < 51; ++i) {
+        const auto id = "candidate_" + std::to_string(i);
+        storage.push_back(mk(id, F, 10, kAllDay, flat(10000), i == 49 ? 5.0 : 1.0));
+        matrix.put(kStartId, id, Travel::available(1));
+    }
+    std::vector<const Place*> candidates;
+    for (int i = 0; i < 50; ++i) candidates.push_back(&storage[i]);
+    auto fields = baseFields();
+    fields.minStops = fields.maxStops = 1;
+    fields.policy = PolicyKind::Rating;
+    const auto policy = makePolicy(fields.policy);
+    const Planner planner(matrix, *policy);
+    const auto outcome = planner.plan(Request(fields), candidates);
+    CHECK(outcome.kind == PlanOutcome::Kind::Ok);
+    CHECK(outcome.stats.exhaustive);
+    CHECK(outcome.route->stops().front().place.id() == "candidate_49");
+    CHECK(kMaxPoints == 51);
+    candidates.push_back(&storage[50]);
+    bool rejected = false;
+    try { planner.plan(Request(fields), candidates); }
+    catch (const InvalidInput&) { rejected = true; }
+    CHECK(rejected);
+}
+
 // Kiểm tra phân tích và chuyển chuỗi 8 nhãn chuẩn; nhãn sai chữ hoa -> InvalidInput.
 TEST("N1", "Tag: parse/toString 8 tag, tag la -> InvalidInput") {
     CHECK(parseTag("food") == Tag::Food);

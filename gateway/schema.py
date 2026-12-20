@@ -1,7 +1,7 @@
 """[N1] gateway/schema.py
 Chuan hoa bien moi truong (.env), chuan hoa ngan sach dung mot lan,
 phan biet 'toi da 4 diem' (max_stops) voi 'toi da 250k' (budget),
-chuan hoa ngay gio ISO-8601 (co qua dem) va chon truoc toi da 15 ung vien.
+chuan hoa ngay gio ISO-8601 (co qua dem) va chon truoc toi da 50 ung vien.
 """
 
 from __future__ import annotations
@@ -19,6 +19,25 @@ ALLOWED_TAGS = [
     "food", "cafe", "history", "culture",
     "nature", "shopping", "entertainment", "checkin",
 ]
+
+
+def normalize_categories(value: Any) -> list[dict[str, str]]:
+    """Validate separate search intents without combining venue names or dishes."""
+    if not isinstance(value, list) or len(value) > 8:
+        raise ValueError("categories phai la mang toi da 8 muc")
+    result = []
+    for item in value:
+        if not isinstance(item, dict) or item.get("tag") not in ALLOWED_TAGS:
+            raise ValueError("Moi category phai co tag hop le")
+        row = {"tag": item["tag"]}
+        for key in ("dish", "venue", "area"):
+            text = item.get(key, "")
+            if not isinstance(text, str) or len(text) > 240:
+                raise ValueError(f"categories.{key} phai la chuoi toi da 240 ky tu")
+            row[key] = text.strip()
+        if row not in result:
+            result.append(row)
+    return result
 
 
 def load_env() -> None:
@@ -70,6 +89,21 @@ def normalize_request(request: dict[str, Any]) -> dict[str, Any]:
     - Kiem tra departure_at, time_minutes, max_distance_km, policy.
     """
     out = dict(request)
+    end=out.get("destination")
+    if end is not None:
+        if not isinstance(end,dict) or not isinstance(end.get("label"),str) or not end["label"].strip() or len(end["label"])>240:
+            raise ValueError("Điểm đến không hợp lệ")
+        lat,lng=end.get("lat"),end.get("lng")
+        if type(lat) not in (int,float) or type(lng) not in (int,float) or not math.isfinite(lat) or not math.isfinite(lng) or not -90<=lat<=90 or not -180<=lng<=180:
+            raise ValueError("Tọa độ điểm đến không hợp lệ")
+        out["destination"]={"label":end["label"].strip(),"lat":lat,"lng":lng}
+
+    out["categories"] = normalize_categories(out.get("categories", []))
+    if out["categories"]:
+        out["required_interests"] = list(dict.fromkeys(
+            list(out.get("required_interests", [])) + [c["tag"] for c in out["categories"]]))
+        if len(out["categories"]) > 1:
+            out.update(dish="", venue="", area="")
 
     people = out.setdefault("party_size", 1)
     if type(people) is not int or not (1 <= people <= 2147483647):
@@ -97,8 +131,15 @@ def normalize_request(request: dict[str, Any]) -> dict[str, Any]:
     out["budget_mode"] = mode
 
     # Phan biet ro: 'toi da 4 diem' -> max_stops (1..4), khong nham voi budget
+    if len(out["categories"])>4:
+        raise ValueError("Gợi ý tự động hỗ trợ tối đa 4 nhu cầu/điểm ghé trong một lộ trình.")
+    optimize=out.get("optimize_distance", len(out["categories"])>1)
+    if type(optimize) is not bool:
+        raise ValueError("optimize_distance phai la boolean")
+    out["optimize_distance"]=optimize
     min_stops = int(out.get("min_stops", 1))
     max_stops = int(out.get("max_stops", 3))
+    min_stops=max(min_stops,len(out["categories"]))
     if not (1 <= min_stops <= max_stops <= 4):
         raise ValueError("So diem dung phai thoa 1 <= min_stops <= max_stops <= 4")
     out["min_stops"] = min_stops
@@ -128,6 +169,15 @@ def normalize_request(request: dict[str, Any]) -> dict[str, Any]:
     out["meal_windows"] = out.get("meal_windows") or []
     out["max_wait_minutes"] = int(out.get("max_wait_minutes", 15))
 
+    transport_mode = str(out.get("transport_mode", "MOTORBIKE")).upper()
+    if transport_mode not in ("WALK", "MOTORBIKE", "CAR", "BICYCLE", "PUBLIC_TRANSPORT"):
+        raise ValueError("transport_mode khong duoc ho tro")
+    out["transport_mode"] = transport_mode
+    restrictions = out.get("dietary_restrictions", [])
+    if not isinstance(restrictions, list) or any(not isinstance(x, str) or not x.strip() for x in restrictions):
+        raise ValueError("dietary_restrictions phai la mang chuoi khong rong")
+    out["dietary_restrictions"] = list(dict.fromkeys(x.strip() for x in restrictions))
+
     to_utc(str(out["departure_at"]))
     return out
 
@@ -140,7 +190,7 @@ def distance_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
 
 
 def select_candidates(request: dict[str, Any], places: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Chon truoc toi da 15 ung vien truoc khi goi ma tran thoi gian (uu tien bua an + tag bat buoc)."""
+    """Chon truoc toi da 50 ung vien truoc khi goi ma tran thoi gian (uu tien bua an + tag bat buoc)."""
     meals = [m["tag"] for m in request.get("meal_windows", [])]
     needed = sorted(set(request.get("required_interests", [])))
     relevant = set(meals + needed + request.get("preferred_interests", []))
@@ -158,6 +208,11 @@ def select_candidates(request: dict[str, Any], places: list[dict[str, Any]]) -> 
             continue
         if request.get("min_rating") is not None and (rating is None or rating < request["min_rating"]):
             continue
+        restrictions = request.get("dietary_restrictions", [])
+        available = p.get("dietary_restrictions")
+        if restrictions and (not isinstance(available, list) or
+                             not all(item in available for item in restrictions)):
+            continue
         stars = max(0.05, (rating or 0.0) / 5.0)
         price = p.get("price")
         cost = 1.0 / (1.0 + price["expected"] / 50000.0) if price else 0.0
@@ -167,6 +222,11 @@ def select_candidates(request: dict[str, Any], places: list[dict[str, Any]]) -> 
 
     pool = [p for _, p in sorted(ranked.values(), key=lambda pair: pair[0])]
     chosen: list[dict[str, Any]] = []
+    for intent in range(len(request.get("categories", []))):
+        for j,p in enumerate(pool):
+            if intent in p.get("intent_ids", []):
+                chosen.append(pool.pop(j))
+                break
     for i, tag in enumerate(meals + needed):
         if i >= len(meals) and any(tag in p.get("tags", []) for p in chosen):
             continue
@@ -174,5 +234,5 @@ def select_candidates(request: dict[str, Any], places: list[dict[str, Any]]) -> 
             if tag in p.get("tags", []):
                 chosen.append(pool.pop(j))
                 break
-    return (chosen + pool)[:15]
+    return (chosen + pool)[:50]
 

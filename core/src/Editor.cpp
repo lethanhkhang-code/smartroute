@@ -4,10 +4,12 @@
 namespace sr::manual {
 namespace {
 bool sameTrip(const Trip& a, const Trip& b) {
+    if (bool(a.destination)!=bool(b.destination) || a.destinationLabel!=b.destinationLabel ||
+        (a.destination && *a.destination!=*b.destination)) return false;
     return a.title == b.title && a.date == b.date && a.startLabel == b.startLabel &&
            a.transport == b.transport && !(a.start != b.start) &&
            a.departure == b.departure && a.deadline == b.deadline &&
-           a.maxWait == b.maxWait && a.people == b.people && a.budget == b.budget;
+           a.maxWait == b.maxWait && a.people == b.people && a.budget == b.budget && a.note == b.note;
 }
 
 bool sameDraft(const Draft& a, const Draft& b) {
@@ -15,7 +17,7 @@ bool sameDraft(const Draft& a, const Draft& b) {
     for (std::size_t i = 0; i < a.count; ++i) {
         const Stop& x = a.stops[i];
         const Stop& y = b.stops[i];
-        if (x.id != y.id || x.visit != y.visit || x.estimate != y.estimate || x.meal != y.meal)
+        if (x.id != y.id || x.visit != y.visit || x.estimate != y.estimate || x.meal != y.meal || x.note != y.note)
             return false;
     }
     return true;
@@ -53,6 +55,7 @@ void change(Draft& d, const Edit& e) {
     case Action::Replace: d.stops[i] = e.stop; break;
     case Action::SetVisit: d.stops[i].visit = e.stop.visit; break;
     case Action::SetPrice: d.stops[i].estimate = e.stop.estimate; break;
+    case Action::SetNote: d.stops[i].note = e.stop.note; break;
     default: throw InvalidInput("unknown edit");
     }
 }

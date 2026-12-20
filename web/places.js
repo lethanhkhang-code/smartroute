@@ -146,7 +146,10 @@ async function openPlace(original) {
     dd.textContent = value;
     $("place-data").append(dt,dd);
   }
-  if (place.arrival_at) {
+  if (place.arrival_at && !place.finish_at) {
+    detail("Giờ đến dự kiến",place.arrival_at.slice(11,16));
+    if(Number.isFinite(place.travel_minutes))detail("Chặng cuối",place.travel_minutes+" phút");
+  } else if (place.arrival_at) {
     detail("Giờ ghé dự kiến", place.arrival_at.slice(11,16) + " – " + place.finish_at.slice(11,16));
     detail("Di chuyển",place.travel_minutes + " phút");
     detail("Thời gian ghé",place.visit_minutes + " phút");
@@ -163,6 +166,8 @@ async function openPlace(original) {
     hidePlaces();
     chooseStart(place,place.name);
   };
+  $("to-place").hidden=google||!Number.isFinite(place.lat)||!Number.isFinite(place.lng)|| (document.body.dataset.mode==="manual" && $("setup").hidden);
+  $("to-place").onclick=()=>{modal.close();hidePlaces();window.chooseDestination?.(place,place.name);};
   star.disabled = true;
   star.textContent = "Đang kiểm tra…";
   $("extra-info").replaceChildren();

@@ -3,4 +3,4 @@ Phát demo.jsonl theo thứ tự trên kho mới. Mỗi dòng đối chiếu v�
 
 ## Kiểm chứng V2.5
 
-Xem ../../TEST_REPORT_FINAL.md và ../../BENCHMARK_FINAL.csv cho kết quả tích hợp. Giữ nhật ký sử dụng AI và đối chiếu phần tự cài của từng thành viên trước khi nộp.
+Xem docs/D5_MC2.md cho số đo có đối chứng và docs/D7_AI_audit.md cho nguồn mã, kết quả thử và phần cần tự làm. HashMap và heap có mã AI trong khung. N2 và N6 phải ghi rõ phần tự cài trước khi nộp.

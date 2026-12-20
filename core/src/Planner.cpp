@@ -22,11 +22,51 @@ struct SearchRunResult {
     bool greedyFound = false;
 };
 
-PlanKey buildPlanKey(const Route& route, long long totalQ) {
+// Moi nhu cau phai duoc gan cho mot diem rieng, ke ca hai nhu cau cung tag.
+bool coversPlaceGroups(const Route& route, const Request& request) {
+    const auto& groups=request.fields().requiredPlaceGroups;
+    if (groups.size()>route.size()) return false;
+    std::vector<bool> assigned(route.size(),false);
+    auto match=[&](auto& self,std::size_t group)->bool {
+        if (group==groups.size()) return true;
+        for (std::size_t i=0;i<route.size();++i) {
+            if (assigned[i]) continue;
+            const auto& ids=groups[group];
+            const auto& id=route.stops()[i].place.id();
+            if (std::find(ids.begin(),ids.end(),id)==ids.end()) continue;
+            assigned[i]=true;
+            if (self(self,group+1)) return true;
+            assigned[i]=false;
+        }
+        return false;
+    };
+    return match(match,0);
+}
+
+double routeDistance(const Route& route,const Request& request,bool includeEnd=true) {
+    double meters=0;
+    std::string from=kStartId;
+    for (const auto& stop:route.stops()) {
+        const auto edge=request.fields().distanceEdges.find({from,stop.place.id()});
+        if (edge==request.fields().distanceEdges.end()) return std::numeric_limits<double>::infinity();
+        meters+=edge->second;
+        from=stop.place.id();
+    }
+    if (includeEnd && request.fields().destination) {
+        const auto edge=request.fields().distanceEdges.find({from,"END"});
+        if (edge==request.fields().distanceEdges.end()) return std::numeric_limits<double>::infinity();
+        meters+=edge->second;
+    }
+    return meters;
+}
+
+PlanKey buildPlanKey(const Route& route, long long totalQ, const Request& request,const ITravelTimeProvider& times) {
     PlanKey key;
     key.q = totalQ;
     key.totalMin = route.minutes();
+    if (request.fields().destination) key.totalMin+=times.get(route.lastId(),"END").minutes();
     key.budgetUsed = route.budgetUsed();
+    if (request.fields().optimizeDistance) key.distanceMeters=routeDistance(route,request);
     key.ids.reserve(route.size());
     key.meals.reserve(route.size());
     for (const RouteStop& s : route.stops()) {
@@ -59,8 +99,8 @@ SearchRunResult runBranchAndBound(const SearchContext& ctx,
     const std::size_t n = ctx.candidates.size();
 
     // 1. Chay Greedy de lay nghiem moc (chi khi khong o che do bo qua gio mo cua)
-    if (!ignoreClosed) {
-        if (auto gRes = greedy(ctx); gRes.has_value()) {
+    if (!ignoreClosed && !req.fields().optimizeDistance && !req.fields().destination) {
+        if (auto gRes = greedy(ctx); gRes.has_value() && coversPlaceGroups(gRes->route,req)) {
             res.greedyFound = true;
             res.bestRoute = std::move(gRes->route);
             res.bestKey = std::move(gRes->key);
@@ -76,15 +116,21 @@ SearchRunResult runBranchAndBound(const SearchContext& ctx,
         if (res.nodes > limits.maxNodesPerSearch) {
             throw SearchInterrupted("max nodes exceeded");
         }
-        if (std::chrono::steady_clock::now() >= deadline) {
+        if ((res.nodes & 1023U) == 0 && std::chrono::steady_clock::now() > deadline) {
             throw SearchInterrupted("time limit exceeded");
         }
+        if (req.fields().optimizeDistance && res.bestRoute &&
+            routeDistance(route,req,false)>res.bestKey.distanceMeters) return;
 
         // Kiem tra nghiem hien tai co hop le hoan chinh khong
         if (static_cast<int>(route.size()) >= req.minStops() &&
-            route.covers(req.required(), req.meals())) {
-            PlanKey key = buildPlanKey(route, curQ);
-            if (!res.bestRoute.has_value() || PlanComparator::isBetter(key, res.bestKey, ctx.policy)) {
+            route.covers(req.required(), req.meals()) && coversPlaceGroups(route,req) &&
+            (!req.fields().destination || (ctx.times.get(route.lastId(),"END").ok() &&
+             ctx.times.get(route.lastId(),"END").minutes()<=req.timeMinutes()-route.minutes()))) {
+            PlanKey key = buildPlanKey(route, curQ,req,ctx.times);
+            const bool shorter=req.fields().optimizeDistance && key.distanceMeters<res.bestKey.distanceMeters;
+            const bool sameDistance=!req.fields().optimizeDistance || key.distanceMeters==res.bestKey.distanceMeters;
+            if (!res.bestRoute.has_value() || shorter || (sameDistance && PlanComparator::isBetter(key, res.bestKey, ctx.policy))) {
                 res.bestRoute = route;
                 res.bestKey = std::move(key);
             }
@@ -96,11 +142,11 @@ SearchRunResult runBranchAndBound(const SearchContext& ctx,
         }
 
         // COST uu tien ngan sach. Diem thap hon van co the cho lo trinh re hon.
-        if (res.bestRoute && ctx.policy == PolicyKind::Cost &&
+        if (!req.fields().optimizeDistance && res.bestRoute && ctx.policy == PolicyKind::Cost &&
             route.budgetUsed() > res.bestKey.budgetUsed) {
             return;
         }
-        if (res.bestRoute && ctx.policy != PolicyKind::Cost) {
+        if (!req.fields().optimizeDistance && res.bestRoute && ctx.policy != PolicyKind::Cost) {
             std::vector<long long> remQ;
             remQ.reserve(n);
             for (std::size_t i = 0; i < n; ++i) {
@@ -120,6 +166,7 @@ SearchRunResult runBranchAndBound(const SearchContext& ctx,
                 continue;
             }
             const Place* p = ctx.candidates[i];
+            if (req.fields().optimizeDistance && !req.fields().distanceEdges.count({fromId,p->id()})) continue;
             const Travel tr = ctx.times.get(fromId, p->id());
             if (!tr.ok()) {
                 continue;
@@ -146,66 +193,6 @@ SearchRunResult runBranchAndBound(const SearchContext& ctx,
     return res;
 }
 
-// H2: neu loai moi canh bi loi X thi con du diem de phu cac yeu cau khong?
-// Chi ket luan khi ngay ca tap dat duoc lac quan cung khong du.
-// Duyet toi da maxStops luot, O(maxStops*n^2), khong tinh nhu mot lan lap lich.
-bool enough(const Request& r, const std::vector<const Place*>& pool) {
-    if (static_cast<int>(pool.size()) < r.minStops() || !hasAllRequiredTags(r.required(),pool)) return false;
-    for (const MealRequirement& meal : r.meals()) {
-        int need=0, have=0;
-        for (const auto& m : r.meals()) if (m.tag==meal.tag) ++need;
-        for (const Place* p : pool) if (p->has(meal.tag)) ++have;
-        if (have<need) return false;
-    }
-    return true;
-}
-
-bool blocked(const SearchContext& ctx, Status excluded) {
-    const auto& pool=ctx.candidates;
-    std::vector<const Place*> reached;
-    std::vector<bool> seen(pool.size(),false), frontier(pool.size(),false);
-    for (int step=0;step<ctx.request.maxStops();++step) {
-        std::vector<bool> next(pool.size(),false);
-        for (std::size_t i=0;i<pool.size();++i) {
-            for (std::size_t j=0;j<pool.size();++j) {
-                if (step==0 && j>0) break;
-                if (step>0 && (!frontier[j] || j==i)) continue;
-                const std::string& from=step==0 ? kStartId : pool[j]->id();
-                Status status=ctx.times.get(from,pool[i]->id()).status();
-                if (status==excluded || status==Status::NoRoute) continue;
-                next[i]=true;
-                if (!seen[i]) reached.push_back(pool[i]);
-                seen[i]=true;
-                break;
-            }
-        }
-        // Cho phep lap diem trong tap lac quan. Khong the ket luan sai vi cat nhanh.
-        if (step+1>=ctx.request.minStops() && enough(ctx.request,reached) &&
-            std::find(next.begin(),next.end(),true)!=next.end()) return false;
-        frontier.swap(next);
-    }
-    return true;
-}
-
-std::optional<FallbackCode> evidence(const SearchContext& ctx) {
-    // Thu ca canh chua biet. Neu van thieu diem thi chac chan khong co duong.
-    if (blocked(ctx,Status::NoRoute)) return FallbackCode::NoRoute;
-    if (blocked(ctx,Status::SnapFailed)) return FallbackCode::SnapFailed;
-    if (blocked(ctx,Status::Missing)) return FallbackCode::TravelMissing;
-    std::vector<const Place*> hours, priced, verified;
-    for (const Place* p : ctx.candidates) {
-        if (p->hours()!=Hours::Unknown) hours.push_back(p);
-        if (!p->price()) continue;
-        priced.push_back(p);
-        if (p->price()->source==Source::Verified) verified.push_back(p);
-    }
-    if (!enough(ctx.request,hours)) return FallbackCode::HoursUnknown;
-    if (!enough(ctx.request,priced)) return FallbackCode::PriceUnknown;
-    if (ctx.request.budgetMode()==BudgetMode::Strict && !enough(ctx.request,verified))
-        return FallbackCode::PriceUnverified;
-    return std::nullopt;
-}
-
 }  // namespace
 
 Planner::Planner(const ITravelTimeProvider& times, const ScoringPolicy& policy, SearchLimits limits)
@@ -215,6 +202,9 @@ PlanOutcome Planner::plan(const Request& r, const std::vector<const Place*>& can
     if (candidates.size() > static_cast<std::size_t>(kMaxCandidates)) {
         throw InvalidInput("Planner::plan: too many candidates");
     }
+
+    if (r.fields().destination) for (const Place* p:candidates)
+        if (p && p->id()=="END") throw InvalidInput("reserved destination id");
 
     const auto startClock = std::chrono::steady_clock::now();
     const auto deadline = startClock + limits_.totalTime;
@@ -262,7 +252,15 @@ PlanOutcome Planner::plan(const Request& r, const std::vector<const Place*>& can
     out.kind = PlanOutcome::Kind::Fallback;
 
     // 4a. Kiem tra thieu nhan bat buoc ngay trong tap ung vien
-    if (!enough(r,fr.kept)) {
+    const bool missingMeal = std::any_of(r.meals().begin(), r.meals().end(), [&](const auto& meal) {
+        const auto needed = std::count_if(r.meals().begin(), r.meals().end(),
+            [&](const auto& m) { return m.tag == meal.tag; });
+        const auto available = std::count_if(fr.kept.begin(), fr.kept.end(),
+            [&](const Place* p) { return p && p->has(meal.tag); });
+        return available < needed;
+    });
+    if (static_cast<int>(fr.kept.size()) < r.minStops() || missingMeal ||
+        !hasAllRequiredTags(r.required(), fr.kept)) {
         out.reason = FallbackCode::RequiredMissing;
         out.message = "Khong du dia diem dap ung day du cac so thich bat buoc.";
         out.suggestion = "Hay bo bot so thich bat buoc hoac mo rong ban kinh tim kiem.";
@@ -272,12 +270,24 @@ PlanOutcome Planner::plan(const Request& r, const std::vector<const Place*>& can
         return out;
     }
 
-    if (auto reason=evidence(mainCtx)) {
-        out.reason=*reason;
-        out.message="Khong du du lieu hoac chang hop le de ghe cac diem bat buoc.";
-        out.suggestion="Kiem tra ket noi, gio mo cua va gia theo ma chan doan.";
-        out.stats.elapsedMs=std::chrono::duration_cast<std::chrono::milliseconds>(
-            std::chrono::steady_clock::now()-startClock).count();
+    // Chỉ kết luận khi mọi chặng xuất phát đều gặp cùng một lỗi.
+    const auto first = times_.get(kStartId, fr.kept.front()->id()).status();
+    if (first != Status::Available && std::all_of(fr.kept.begin(), fr.kept.end(), [&](const Place* p) {
+            return times_.get(kStartId, p->id()).status() == first;
+        })) {
+        if (first == Status::NoRoute) {
+            out.reason = FallbackCode::NoRoute;
+            out.message = "Không có đường từ điểm xuất phát tới các địa điểm đã chọn.";
+        } else if (first == Status::SnapFailed) {
+            out.reason = FallbackCode::SnapFailed;
+            out.message = "Không ghép được tọa độ vào mạng đường.";
+        } else {
+            out.reason = FallbackCode::TravelMissing;
+            out.message = "Thiếu thời gian di chuyển từ điểm xuất phát.";
+        }
+        out.suggestion = "Thử đổi điểm xuất phát hoặc phương tiện.";
+        out.stats.elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - startClock).count();
         return out;
     }
 
@@ -312,7 +322,8 @@ PlanOutcome Planner::plan(const Request& r, const std::vector<const Place*>& can
         out.suggestion = "Hay doi gio di hoac dia diem.";
     } else if (auto longer = runRelaxed(r.withTimeMinutes(std::numeric_limits<Minute>::max() - r.departure()))) {
         out.reason = FallbackCode::TimeTooShort;
-        out.extraMinutesNeeded = longer->minutes() - r.timeMinutes();
+        const Minute tail=r.fields().destination?times_.get(longer->lastId(),"END").minutes():0;
+        out.extraMinutesNeeded = longer->minutes()+tail-r.timeMinutes();
         out.message = "Khong du thoi gian cho lo trinh.";
         out.suggestion = "Hay tang thoi gian hoac giam so diem.";
     } else if (auto richer = runRelaxed(r.withBudget(std::numeric_limits<Money>::max()))) {
@@ -321,9 +332,37 @@ PlanOutcome Planner::plan(const Request& r, const std::vector<const Place*>& can
         out.message = "Ngan sach hien tai khong du.";
         out.suggestion = "Hay tang ngan sach hoac doi dia diem.";
     } else {
-        out.reason=FallbackCode::NoFeasiblePlan;
-        out.message="Khong tim thay lich thoa tat ca rang buoc.";
-        out.suggestion="Thu thay doi thoi gian, ngan sach hoac so diem.";
+        bool anyPriceUnknown = false;
+        bool anyPriceUnverified = false;
+        bool anyHoursUnknown = false;
+        for (const Place* p : fr.kept) {
+            if (!p) continue;
+            if (!p->price().has_value()) {
+                anyPriceUnknown = true;
+            } else if (r.budgetMode() == BudgetMode::Strict && p->price()->source != Source::Verified) {
+                anyPriceUnverified = true;
+            }
+            if (p->hours() == Hours::Unknown) {
+                anyHoursUnknown = true;
+            }
+        }
+        if (anyPriceUnknown) {
+            out.reason = FallbackCode::PriceUnknown;
+            out.message = "Co dia diem bat buoc chua co thong tin gia.";
+            out.suggestion = "Hay bo sung gia du kien hoac chon dia diem khac.";
+        } else if (anyPriceUnverified) {
+            out.reason = FallbackCode::PriceUnverified;
+            out.message = "Che do STRICT yeu cau gia da xac thuc (VERIFIED).";
+            out.suggestion = "Hay chuyen sang che do FLEXIBLE.";
+        } else if (anyHoursUnknown) {
+            out.reason = FallbackCode::HoursUnknown;
+            out.message = "Co dia diem chua ro gio mo cua.";
+            out.suggestion = "Hay chon dia diem co gio mo cua ro rang.";
+        } else {
+            out.reason = FallbackCode::NoFeasiblePlan;
+            out.message = "Khong tim thay lo trinh kha thi voi cac rang buoc hien tai.";
+            out.suggestion = "Hay thu noi long rang buoc ve gio mo cua, ngan sach hoac so diem dung.";
+        }
     }
     out.stats.elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                               std::chrono::steady_clock::now() - startClock)

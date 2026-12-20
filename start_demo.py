@@ -8,11 +8,13 @@ from urllib.request import urlopen
 
 root = Path(__file__).resolve().parent
 os.chdir(root)
+binary_dir = next((directory for directory in (root/"build-destination",root/"build-ui-restore",root/"core/bin")
+                   if all((directory/(name+".exe")).is_file() for name in ("smartroute","manual_cli","local_graph","place_index"))),root/"core/bin")
 for name in ("smartroute", "manual_cli", "local_graph", "place_index"):
-    if not (root / "core/bin" / (name+".exe")).is_file():
+    if not (binary_dir / (name+".exe")).is_file():
         raise SystemExit("Thieu core/bin/"+name+".exe. Hay giai nen day du goi Demo Windows.")
-os.environ.update(CORE_EXE=str(root/"core/bin/smartroute.exe"),
-                  MANUAL_EXE=str(root/"core/bin/manual_cli.exe"), SR_H2="ON")
+os.environ.update(CORE_EXE=str(binary_dir/"smartroute.exe"),
+                  MANUAL_EXE=str(binary_dir/"manual_cli.exe"), SR_H2="ON")
 from gateway import app
 
 def open_page():

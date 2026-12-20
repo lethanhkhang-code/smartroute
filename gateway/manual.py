@@ -128,6 +128,7 @@ def import_plan(route, request, places, edges, data):
                 deadline=min(1440, departure + request["time_minutes"]),
                 max_wait_minutes=request.get("max_wait_minutes",15),
                 party_size=request["party_size"], budget=request["budget"])
+    if request.get("destination"): trip["destination"]=request["destination"]
     stops, legs, originals = [], [], []
     previous = "START"
     for s in route["stops"]:
@@ -139,6 +140,8 @@ def import_plan(route, request, places, edges, data):
             place["price"] = s["price"]
         originals.append(place)
         previous = pid
+    if route.get("destination"):
+        legs.append(dict(to="END",minutes=route["destination"]["travel_minutes"],status="OK",**{"from":previous}))
     chosen = {s["id"] for s in stops}
     candidates = [place for pid,place in places.items() if pid not in chosen]
     source = route_id(build_save_payload(route, request))
@@ -184,6 +187,13 @@ def preview(route, request, places, edges, data):
 
 
 def lookup(maps, text, bias=None):
+    try:
+        lat, lng = bias or HCMC_CENTER
+        hits = maps.suggest(text, lat, lng)
+        if hits:
+            return {"provider":"goong", "items":[dict(p, label=p["name"]) for p in hits]}
+    except (OSError, RuntimeError, ValueError):
+        pass
     goong_ok = False
     if maps.api_key:
         try:
@@ -255,12 +265,17 @@ def fill(maps, draft, alternatives=None, index=None, demo=False, imported=False)
             nodes[s["id"]] = s["place"]
         pairs.append([prev,s["id"]])
         prev = s["id"]
+    if trip.get("destination"):
+        nodes["END"]=dict(trip["destination"],id="END")
+        pairs.append([prev,"END"])
     for option in alternatives or []:
         pid = option["id"]
         nodes[pid] = option["place"]
         pairs.append([stops[index-1]["id"] if index else "START",pid])
         if index+1<len(stops):
             pairs.append([pid,stops[index+1]["id"]])
+        elif trip.get("destination"):
+            pairs.append([pid,"END"])
     missing = exchange(dict(op="legs.missing",pairs=pairs))["pairs"]
     rows = []
     # Chi nap cac chang thieu sau khi chinh ban sao H2. Giu so phut tu nhap.

@@ -55,6 +55,19 @@ Money normalizeBudget(Money amount, int people, BudgetScope scope) {
 }
 
 Request::Request(RequestFields f) : f_(std::move(f)) {
+    if (f_.destination && (f_.destinationLabel.find_first_not_of(" \t\r\n")==std::string::npos || f_.destinationLabel.size()>1000)) throw InvalidInput("destination label");
+    if (f_.requiredPlaceGroups.size()>static_cast<std::size_t>(f_.maxStops))
+        throw InvalidInput("too many required place groups");
+    for (const auto& group:f_.requiredPlaceGroups) {
+        if (group.empty() || group.size()>kMaxCandidates) throw InvalidInput("required place group");
+        for (const auto& id:group)
+            if (id.empty() || id==kStartId) throw InvalidInput("required place id");
+    }
+    if (f_.distanceEdges.size()>(kMaxPoints+1)*(kMaxPoints+1) || (f_.optimizeDistance && f_.distanceEdges.empty()))
+        throw InvalidInput("distance matrix");
+    for (const auto& edge:f_.distanceEdges)
+        if (!std::isfinite(edge.second) || edge.second<0 || edge.second>1e9)
+            throw InvalidInput("distance meters");
     if (f_.budgetMode != BudgetMode::Strict && f_.budgetMode != BudgetMode::Flexible)
         throw InvalidInput("budget_mode");
     if (f_.policy < PolicyKind::Rating || f_.policy > PolicyKind::Cost) throw InvalidInput("policy");

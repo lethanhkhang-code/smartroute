@@ -14,6 +14,7 @@ struct PlanKey {
     Money budgetUsed = 0;            // Route::budgetUsed()
     std::vector<std::string> ids;    // theo thu tu ghe
     std::vector<std::string> meals;  // cung do dai ids, "" cho luot thuong
+    double distanceMeters = 0;
 };
 
 struct PlanComparator {

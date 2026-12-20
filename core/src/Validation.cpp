@@ -132,7 +132,7 @@ std::vector<Option> previews(const Draft& d, std::size_t index, const PlaceRefs&
 Report ScheduleValidator::check(const Draft& d, const IPlaces& places, const ILegs& legs) const {
     d.validateShape();
     Report result;
-    if (!d.count) return result;
+    if (!d.count && !d.trip.destination) return result;
     result.verdict = Verdict::Ok;
     result.rows.reserve(d.count);
     std::optional<Minute> previous = d.trip.departure;
@@ -161,6 +161,19 @@ Report ScheduleValidator::check(const Draft& d, const IPlaces& places, const ILe
         if (previous && *previous > d.trip.deadline) late = true;
         from = stop.id;
         result.rows.push_back(std::move(row));
+    }
+    if (d.trip.destination) {
+        result.hasDestination=true;
+        const Travel end=legs.get(from,"END");
+        if (!end.ok()) {
+            record(result,end.status()==Status::NoRoute?Issue::NoRoute:Issue::MissingTravel);
+            previous.reset();
+        } else if (previous) {
+            if (end.minutes()>std::numeric_limits<Minute>::max()-*previous) throw InvalidInput("destination arrival overflow");
+            previous=*previous+end.minutes();
+        }
+        result.destinationArrival=previous;
+        if (previous && *previous>d.trip.deadline) late=true;
     }
     result.finish = previous;
     if (late) record(result, Issue::Late);

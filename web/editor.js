@@ -69,7 +69,11 @@ function ask(title,fields=[],description=""){
 }
 function mode(name){
   if(name!=="auto")hidePlaces();
+  window.resetManualOrigin?.();
+  window.resetDestinationPicker?.();
+  if(document.body.dataset.mode!==name)clearGoongOverlays();
   document.body.dataset.mode=name;
+  if(name==="home")updateTrafficRoute([]);
   $("catalog").hidden=true;
   $("resume").hidden=!state.active;
   goongMap?.resize();
@@ -88,12 +92,16 @@ function setup(edit){
   $("demo-label").hidden=edit;
   $("create").textContent=edit?"Cập nhật chuyến đi":"Tạo lịch trình";
   if(edit){
+    field.note.value=state.draft.trip.note||"";
     for(const [k,v] of Object.entries(state.draft.trip))
       if(field[k])field[k].value=["departure","deadline"].includes(k)?clock(v%1440):v??"";
   }else{
     form.reset();
     field.date.value=new Date().toLocaleDateString("sv-SE");
   }
+  window.resetManualOrigin?.();
+  window.loadManualDestination?.(edit?state.draft.trip.destination:null);
+  window.resetSetupStops?.(edit);
   $("manual").scrollTop=0;
 }
 form.onsubmit=e=>{
@@ -101,13 +109,18 @@ form.onsubmit=e=>{
   task(async()=>{
     const trip=Object.fromEntries(new FormData(form));
     delete trip.demo;
+    trip.destination=window.readManualDestination?.()||null;
+    for(const key of ["end_label","end_lat","end_lng"])delete trip[key];
     for(const key of ["party_size","budget","max_wait_minutes","start_lat","start_lng"])
       trip[key]=trip[key]===""?null:Number(trip[key]);
     if(!Number.isSafeInteger(trip.budget??0))throw Error("Ngân sách vượt mức nhập chính xác trên Web.");
     trip.departure=minute(trip.departure);
     trip.deadline=minute(trip.deadline)||1440;
     if(editingTrip)render(await send("edit",{action:"SET_TRIP",trip}));
-    else if(await discard())render(await send("draft.create",{trip,stops:[],demo:field.demo.checked,discard:true}));
+    else if(await discard()){
+      const selected=window.readSetupStops?.() || {stops:[],places:[]};
+      render(await send("draft.create",{trip,...selected,demo:field.demo.checked,discard:true}));
+    }
   });
 };
 let manualPathKey = "";
@@ -116,10 +129,11 @@ let manualPathRequest = null;
 async function drawManual(){
   const req = state.draft.trip;
   const stops = state.draft.stops.filter(stop => stop.place).map(stop => stop.place);
+  if(req.destination)stops.push({...req.destination,id:"END",name:req.destination.label,isDestination:true});
   const route = {status:"OK", request:req, stops};
   window.manualRoute = route;
   $("empty-map").classList.add("hidden");
-  const canRoute = stops.length && stops.length === state.draft.stops.length &&
+  const canRoute = stops.length && state.draft.stops.every(s=>s.place) &&
     !state.origin?.demo && ["MOTORBIKE","CAR","WALK"].includes(req.transport);
   if(!canRoute){
     drawOnGoongMap(req,route);
@@ -130,7 +144,7 @@ async function drawManual(){
   // Dung lai ket qua khi chi thay thoi gian, gia hoac kich thuoc cua so.
   const points = [{lat:req.start_lat,lng:req.start_lng}];
   for(const place of stops)points.push({lat:place.lat,lng:place.lng});
-  const payload = {transport:req.transport,points};
+  const payload = {transport:req.transport,navigation:true,points};
   const key = JSON.stringify(payload);
   if(key !== manualPathKey || !manualPathRequest){
     manualPathKey = key;
@@ -142,11 +156,13 @@ async function drawManual(){
     const result = await manualPathRequest;
     route.route_geometry = result.route_geometry;
     route.route_segments = result.route_segments;
+    route.navigation = result.navigation;
   }catch{
     route.route_geometry = [];
   }
   // Bo qua tuyen cu neu nguoi dung vua thay diem hoac doi thu tu.
   if(window.manualRoute !== route)return;
+  window.showItineraryDirections?.(route,req,stops);
   if(!route.route_geometry?.length)manualPathRequest = null;
   route.loadingPath = false;
   if(document.body.dataset.mode === "manual")drawOnGoongMap(req,route);
@@ -160,8 +176,16 @@ function render(data){
   summary.replaceChildren(node("h2",trip.title),node("p",trip.date+" · "+trip.start_label+" · "+clock(trip.departure)+" – "+clock(trip.deadline)+" · "+trip.party_size+" người"));
   summary.append(badge(r),node("p",explain(r)),node("strong","Đã biết "+money(r.known_cost)+(trip.budget!=null?" / "+money(trip.budget):"")));
   summary.append(node("p",r.unknown_count+" điểm chưa rõ giá · Kết thúc "+clock(r.finish)+(r.finish!=null?" · "+(r.finish-trip.departure)+" phút":"")));
+  if(trip.note)summary.append(node("p",trip.note,"trip-note"));
   if(data.origin?.demo)summary.append(node("p","Mô phỏng · Địa điểm, giá và chặng mẫu"));
   if(data.source_route_id)summary.append(node("p","Gợi ý ban đầu: "+data.origin?.total_min+" phút. Khi chỉnh, lịch chỉ kiểm tra giờ mở cửa và giá dự kiến, không bắt buộc chờ đến khung bữa ăn."));
+  if(trip.destination){
+    summary.append(node("p","Điểm đến: "+trip.destination.label+" · Đến lúc "+clock(r.destination_arrival)));
+    summary.append(button("Nhập phút đi tới điểm đến",async()=>{
+      const v=await ask("Chặng cuối",[["minutes","Số phút",null]]);
+      if(v)render(await send("legs.upsert",{manual:true,legs:[{from:stops.length?stops[stops.length-1].id:"START",to:"END",status:"OK",...v}]}));
+    }));
+  }
   summary.append(node("small",data.draft_id+" · Phiên bản "+data.revision+(data.dirty?" · Chưa lưu":" · Đã lưu")));
   $("undo").disabled=!state.can_undo;$("redo").disabled=!state.can_redo;
   $("manage-catalog").hidden=!!data.origin?.demo || !!data.source_route_id;
@@ -181,6 +205,11 @@ function render(data){
     const travel=row.arrival!=null&&prev!=null?row.arrival-prev:null;
     el.append(node("strong",(i+1)+". "+(s.place?.name||s.id)),node("p","Đi "+(travel??"—")+" phút · Đến "+clock(row.arrival)+" · Chờ "+(row.wait??"—")+" phút"),
       node("p","Ghé "+clock(row.begin)+" – "+clock(row.finish)+" · "+s.visit_minutes+" phút · Nhóm "+money(row.group_cost)),node("p",explain(row)));
+    if(s.note)el.append(node("p",s.note,"trip-note"));
+    buttons.append(button("Ghi chú",async()=>{
+      const v=await ask("Ghi chú điểm ghé",[["note","Nội dung",s.note||"","text",0,true]]);
+      if(v)await edit("SET_NOTE",i,{note:v.note||""});
+    }));
     const up=button("↑",()=>edit("MOVE",i,{to:i-1})),down=button("↓",()=>edit("MOVE",i,{to:i+1}));
     up.disabled=!i; down.disabled=i===stops.length-1;
     buttons.append(up,down,button("Thời lượng",async()=>{
@@ -215,6 +244,8 @@ function openSearch(i){
   $("by-time").hidden=i==null;
   $("new-place").hidden=!!state.origin?.demo;
   $("online").hidden=!!state.origin?.demo;
+  $("pin-itinerary").hidden=!!state.origin?.demo;
+  window.itineraryMapPick=false;
   $("region").disabled=!goongReady;
   $("region").checked=goongReady;
   $("matches").replaceChildren();
@@ -251,7 +282,8 @@ async function search(){
   const list=$("matches");
   list.replaceChildren(node("p",options.length?"Top "+k+" trong vùng · "+options.length+" kết quả":"Không có kết quả trong danh mục với bộ lọc hiện tại."));
   if(!options.length && params.text && !$("online").hidden){
-    list.append(node("p","Bấm Tra địa điểm để tìm theo tên hoặc địa chỉ."));
+    await lookupOnlinePlaces();
+    return;
   }
   for(const {place:p,preview:r} of options){
     const el=node("div",null,"item");
@@ -316,7 +348,8 @@ async function addPlace(point={}, replaceIndex=null){
     $("catalog").hidden=true;
     return;
   }
-  await search();
+  await edit("ADD",state.draft.stops.length,{stop:{id:place.id,visit_minutes:place.visit_minutes,estimate:null,meal:""}});
+  $("catalog").hidden=true;
 }
 async function showPoint(id){
   const {place}=await send("place.get",{id});
@@ -425,6 +458,15 @@ bind("close-trip",async()=>{
 });
 bind("stop-search",()=>$("catalog").hidden=true);
 bind("new-place",()=>addPlace());
+bind("pin-itinerary",()=>{
+  if(!goongReady)throw Error("Bản đồ chưa sẵn sàng. Bạn có thể nhập tọa độ.");
+  window.itineraryMapPick=true;toast("Bấm bản đồ để chọn điểm ghé.");
+});
+window.pickItineraryPoint=point=>{
+  if(!window.itineraryMapPick || $("catalog").hidden)return;
+  window.itineraryMapPick=false;
+  task(()=>addPlace({...point,name:point.name||"Điểm ghim"},replacing));
+};
 bind("favorites",async()=>{
   const {items}=await api("manual-bookmarks",{});
   $("matches").replaceChildren(node("p","Đã đánh dấu · chọn điểm hoặc nhập thông tin"));
@@ -435,7 +477,7 @@ bind("favorites",async()=>{
     }));
   }
 });
-bind("online",async()=>{
+async function lookupOnlinePlaces(){
   const text = $("term").value.trim();
   if(!text)throw Error("Nhập tên hoặc địa chỉ cần tra.");
   const index = replacing;
@@ -453,7 +495,8 @@ bind("online",async()=>{
     row.append(button("Chọn địa điểm",()=>addPlace({...point,name:point.label || text},index)));
     list.append(row);
   }
-});
+}
+bind("online",lookupOnlinePlaces);
 $("find").onsubmit=e=>{e.preventDefault();task(search)};
 for(const id of ["my","library","btn-history"])bind(id,shelf);
 $("exit-shelf").onclick=()=>$("shelf").close();
